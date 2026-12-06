@@ -148,7 +148,7 @@ button.danger{color:var(--bad);border-color:currentColor;background:transparent}
 </div>
 
 <div class="wrap" id="app" hidden>
-  <header class="top"><h1>סורק אחריות</h1><span class="topr"><small id="conn">מתחבר…</small><small style="opacity:.5">v4</small><button type="button" id="outBtn" class="mini">יציאה</button></span></header>
+  <header class="top"><h1>סורק אחריות</h1><span class="topr"><small id="conn">מתחבר…</small><small style="opacity:.5">v5</small><button type="button" id="outBtn" class="mini">יציאה</button></span></header>
 
   <section class="scan" aria-label="סריקה">
     <div class="bars" aria-hidden="true"></div>
@@ -433,7 +433,20 @@ function showCode(code,quiet){
   let h='<div class="lbl">ברקוד</div><div class="code">'+esc(code)+'</div>';
   const rr=reps.filter(r=>String(r.code)===code);
   const openR=rr.find(r=>r.status==='open');
-  h+='<div class="row"><button class="pri" data-act="rep" style="background:var(--warn);border-color:var(--warn);color:#fff">🔧 '+(openR?'עוד תיקון למוצר הזה':'סמן כתיקון')+'</button></div>';
+  if(!recs.length){
+    h+='<p style="margin:12px 0 0">המוצר הזה עוד לא נרשם כנמכר.</p><div class="row"><button class="pri" data-act="new">✓ רשום מכירה</button><button data-act="close">סגור</button></div>';
+  }else{
+    h+=recs.map(r=>{const s=status(r);return '<div class="rec"><h3>'+esc(r.product||'מוצר')+'</h3>'+
+      '<div class="stamp" style="color:var(--'+s.k+')"><b>'+esc(s.t)+'</b><span>האחריות '+(s.d<0?'הסתיימה':'עד')+' <strong class="ltr">'+heb(endOf(r))+'</strong></span></div>'+
+      '<div class="meta"><div><span class="lbl">נמכר ל</span><span>'+esc(r.customer||'—')+'</span></div>'+
+      '<div><span class="lbl">טלפון</span><span class="ltr">'+(r.phone?'<a href="tel:'+esc(r.phone)+'">'+esc(r.phone)+'</a>':'—')+'</span></div>'+
+      '<div><span class="lbl">תאריך מכירה</span><span class="ltr">'+heb(r.saleDate)+'</span></div>'+
+      '<div><span class="lbl">אחריות</span><span>'+esc(r.months)+' חודשים</span></div></div>'+
+      (r.notes?'<p style="margin:8px 0 0"><span class="lbl">הערות: </span>'+esc(r.notes)+'</p>':'')+
+      '<div class="row">'+waBtn(r.phone,[r])+'<button data-act="edit" data-id="'+esc(r.id)+'">עריכה</button><button class="danger" data-act="del" data-id="'+esc(r.id)+'">מחיקה</button></div></div>'}).join('');
+    h+='<div class="row"><button data-act="new">רשום מכירה נוספת לאותו ברקוד</button><button data-act="close">סגור</button></div>';
+  }
+  h+='<div class="row" style="margin-top:16px;padding-top:14px;border-top:1.5px solid var(--line)"><button data-act="rep" style="color:var(--warn);border-color:var(--warn)">🔧 '+(openR?'עוד תיקון למוצר הזה':'המוצר חזר לתיקון')+'</button></div>';
   if(rr.length){
     h+='<div class="repbox"><h3 style="font-size:18px">תיקונים ('+rr.length+')</h3>'+rr.map(p=>{const s=rst(p.status);return '<div class="rec">'+
       '<div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center"><strong>התיקון של '+esc(p.owner||'—')+'</strong><span class="status s-'+s[2]+'">'+esc(s[1])+'</span></div>'+
@@ -446,19 +459,6 @@ function showCode(code,quiet){
       (p.issue?'<p style="margin:8px 0 0"><span class="lbl">תקלה: </span>'+esc(p.issue)+'</p>':'')+
       '<div class="row">'+(p.status==='open'?'<button data-act="rfix" data-id="'+esc(p.id)+'">✓ תוקן</button>':'')+(p.status!=='returned'?'<button data-act="rret" data-id="'+esc(p.id)+'">הוחזר ללקוח</button>':'')+
       '<button data-act="redit" data-id="'+esc(p.id)+'">עריכה</button><button class="danger" data-act="rdel" data-id="'+esc(p.id)+'">מחיקה</button></div></div>'}).join('')+'</div>';
-  }
-  if(!recs.length){
-    h+='<p style="margin:12px 0 0">המוצר הזה עוד לא נרשם כנמכר.</p><div class="row"><button class="pri" data-act="new">רשום מכירה</button><button data-act="close">סגור</button></div>';
-  }else{
-    h+=recs.map(r=>{const s=status(r);return '<div class="rec"><h3>'+esc(r.product||'מוצר')+'</h3>'+
-      '<div class="stamp" style="color:var(--'+s.k+')"><b>'+esc(s.t)+'</b><span>האחריות '+(s.d<0?'הסתיימה':'עד')+' <strong class="ltr">'+heb(endOf(r))+'</strong></span></div>'+
-      '<div class="meta"><div><span class="lbl">נמכר ל</span><span>'+esc(r.customer||'—')+'</span></div>'+
-      '<div><span class="lbl">טלפון</span><span class="ltr">'+(r.phone?'<a href="tel:'+esc(r.phone)+'">'+esc(r.phone)+'</a>':'—')+'</span></div>'+
-      '<div><span class="lbl">תאריך מכירה</span><span class="ltr">'+heb(r.saleDate)+'</span></div>'+
-      '<div><span class="lbl">אחריות</span><span>'+esc(r.months)+' חודשים</span></div></div>'+
-      (r.notes?'<p style="margin:8px 0 0"><span class="lbl">הערות: </span>'+esc(r.notes)+'</p>':'')+
-      '<div class="row">'+waBtn(r.phone,[r])+'<button data-act="edit" data-id="'+esc(r.id)+'">עריכה</button><button class="danger" data-act="del" data-id="'+esc(r.id)+'">מחיקה</button></div></div>'}).join('');
-    h+='<div class="row"><button data-act="new">רשום מכירה נוספת לאותו ברקוד</button><button data-act="close">סגור</button></div>';
   }
   el.innerHTML=h;if(!quiet)el.scrollIntoView({behavior:'smooth',block:'start'});
 }
