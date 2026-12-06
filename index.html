@@ -128,7 +128,7 @@ button.danger{color:var(--bad);border-color:currentColor;background:transparent}
     <div class="bars" aria-hidden="true"></div>
     <h1 style="font-size:30px;margin:18px 0 6px">סורק אחריות</h1>
     <p style="margin:0 0 16px">מכירות, אחריות ותיקונים – בסריקה אחת.</p>
-    <button class="big" id="gBtn" type="button" hidden>כניסה עם Google</button>
+    <button class="big" id="gBtn" type="button" style="display:none">כניסה עם Google</button>
     <div class="or">כניסה עם אימייל וסיסמה</div>
     <form id="eForm" class="eform">
       <input name="email" type="email" autocomplete="email" placeholder="אימייל" required class="ltr" style="text-align:right">
@@ -184,7 +184,8 @@ button.danger{color:var(--bad);border-color:currentColor;background:transparent}
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
 <script>
-window.addEventListener('error',e=>{const h=document.getElementById('scanHint');if(h)h.textContent='שגיאה: '+(e.message||'לא ידועה')});
+window.addEventListener('error',e=>{for(const id of ['scanHint','lmsg']){const h=document.getElementById(id);if(h)h.textContent='שגיאה: '+(e.message||'לא ידועה')}});
+window.addEventListener('unhandledrejection',e=>{const h=document.getElementById('lmsg');if(h)h.textContent='שגיאה: '+((e.reason&&(e.reason.code||e.reason.message))||'לא ידועה')});
 {
 const $=id=>document.getElementById(id);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -252,7 +253,7 @@ function listen(uid){
 function authMsg(e){const c=e&&e.code||'';return({'auth/invalid-credential':'אימייל או סיסמה שגויים','auth/wrong-password':'סיסמה שגויה','auth/user-not-found':'אין חשבון עם האימייל הזה – לחץ "פתיחת חשבון"','auth/email-already-in-use':'כבר יש חשבון עם האימייל הזה – לחץ "כניסה"','auth/weak-password':'הסיסמה קצרה מדי','auth/invalid-email':'אימייל לא תקין','auth/network-request-failed':'אין חיבור לאינטרנט','auth/operation-not-allowed':'שיטת הכניסה הזו לא הופעלה ב-Firebase','auth/unauthorized-domain':'הכתובת לא מאושרת ב-Firebase (Authorized domains)'})[c]||('שגיאת כניסה '+c)}
 $('gBtn').addEventListener('click',async()=>{$('lmsg').textContent='';const p=new firebase.auth.GoogleAuthProvider();
   try{await auth.signInWithPopup(p)}catch(e){if(/popup|operation-not-supported|web-storage/.test(e.code||''))auth.signInWithRedirect(p);else $('lmsg').textContent=authMsg(e)}});
-$('eForm').addEventListener('submit',async e=>{e.preventDefault();$('lmsg').textContent='';const f=e.target;
+$('eForm').addEventListener('submit',async e=>{e.preventDefault();$('lmsg').textContent='מתחבר…';const f=e.target;if(!auth){$('lmsg').textContent='שגיאה: Firebase לא נטען – בדוק אינטרנט ורענן';return}
   try{await auth.signInWithEmailAndPassword(f.email.value.trim(),f.pass.value)}catch(err){$('lmsg').textContent=authMsg(err)}});
 $('eNew').addEventListener('click',async()=>{const f=$('eForm');$('lmsg').textContent='';if(!f.reportValidity())return;
   try{await auth.createUserWithEmailAndPassword(f.email.value.trim(),f.pass.value)}catch(err){$('lmsg').textContent=authMsg(err)}});
