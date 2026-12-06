@@ -74,6 +74,7 @@ button.danger{color:var(--bad);border-color:currentColor;background:transparent}
 .eform input{background:rgba(255,255,255,.85);color:#141412;border-color:rgba(20,20,18,.25)}
 .eform button{background:transparent;border:2px solid #141412;color:#141412}
 .eform button.pri{background:#141412;color:var(--yel)}
+.linkbtn{background:none!important;border:0!important;color:#141412!important;text-decoration:underline;min-height:40px;font-weight:500}
 .lmsg{min-height:1.5em;margin:12px 0 0;font-weight:700;color:#8a1c12}
 .scanov{position:fixed;inset:0;background:#000;z-index:20;display:flex;flex-direction:column}
 .scanov[hidden]{display:none}
@@ -133,6 +134,7 @@ button.danger{color:var(--bad);border-color:currentColor;background:transparent}
       <input name="email" type="email" autocomplete="email" placeholder="אימייל" required class="ltr" style="text-align:right">
       <input name="pass" type="password" autocomplete="current-password" placeholder="סיסמה (6 תווים לפחות)" minlength="6" required>
       <div class="row" style="margin:0"><button class="pri" type="submit">כניסה</button><button type="button" id="eNew">פתיחת חשבון</button></div>
+      <button type="button" id="eReset" class="linkbtn">שכחתי סיסמה</button>
     </form>
     <p class="lmsg" id="lmsg" role="alert"></p>
   </div>
@@ -254,6 +256,9 @@ $('eForm').addEventListener('submit',async e=>{e.preventDefault();$('lmsg').text
   try{await auth.signInWithEmailAndPassword(f.email.value.trim(),f.pass.value)}catch(err){$('lmsg').textContent=authMsg(err)}});
 $('eNew').addEventListener('click',async()=>{const f=$('eForm');$('lmsg').textContent='';if(!f.reportValidity())return;
   try{await auth.createUserWithEmailAndPassword(f.email.value.trim(),f.pass.value)}catch(err){$('lmsg').textContent=authMsg(err)}});
+$('eReset').addEventListener('click',async()=>{const f=$('eForm');const em=f.email.value.trim();$('lmsg').textContent='';
+  if(!em){$('lmsg').textContent='כתוב קודם את האימייל בשדה למעלה';f.email.focus();return}
+  try{await auth.sendPasswordResetEmail(em);$('lmsg').textContent='✓ נשלח מייל לאיפוס סיסמה ל-'+em+' (בדוק גם בספאם)'}catch(err){$('lmsg').textContent=authMsg(err)}});
 $('outBtn').addEventListener('click',()=>ask('לצאת מהחשבון?',()=>auth.signOut(),'יציאה'));
 
 async function save(rec,id,kind){
