@@ -81,7 +81,13 @@ button.danger{color:var(--bad);border-color:currentColor;background:transparent}
 .scanov[hidden]{display:none}
 .scanbar{display:flex;justify-content:space-between;align-items:center;padding:max(12px,env(safe-area-inset-top)) 14px 12px;color:#fff;font-weight:700}
 .scanbar .mini{background:#fff;color:#141412;border:0}
-#reader{flex:1;min-height:0;width:100%;overflow:hidden}
+.camwrap{position:relative;flex:1;min-height:0;overflow:hidden;background:#000}
+#vid{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.aim{position:absolute;left:6%;right:6%;top:50%;height:30%;transform:translateY(-50%);border:3px solid var(--yel);border-radius:14px;box-shadow:0 0 0 100vmax rgba(0,0,0,.35)}
+.aim::after{content:"";position:absolute;left:4%;right:4%;top:50%;height:2px;background:#ff3c28;box-shadow:0 0 8px #ff3c28}
+.camtools{display:flex;gap:8px;justify-content:center;padding:10px;background:#000}
+.camtools .mini{background:#2a2a27;color:#fff;border:0;min-width:64px}
+.camtools .mini[aria-pressed=true]{background:var(--yel);color:#141412}
 .scanmsg{color:#fff;text-align:center;padding:14px 16px max(18px,env(safe-area-inset-bottom));margin:0;font-weight:500;background:rgba(0,0,0,.6)}
 .bizl{display:grid;gap:4px;margin-top:16px;padding-top:14px;border-top:1.5px solid var(--line);font-size:14px;font-weight:500}
 .s-mute{background:var(--line);color:var(--mute)}
@@ -176,14 +182,14 @@ button.danger{color:var(--bad);border-color:currentColor;background:transparent}
 <div class="toast" id="toast" role="status"></div>
 <div class="scanov" id="scanOv" hidden>
   <div class="scanbar"><button type="button" id="scanClose" class="mini">✕ סגור</button><span id="scanCount"></span></div>
-  <div id="reader"></div>
+  <div class="camwrap"><video id="vid" playsinline muted autoplay></video><div class="aim"></div></div>
+  <div class="camtools"><button type="button" id="zoomBtn" class="mini" hidden>🔍 1x</button><button type="button" id="torchBtn" class="mini" hidden aria-pressed="false">🔦</button><button type="button" id="camBtn" class="mini" hidden>🔄 מצלמה</button></div>
   <p class="scanmsg" id="scanMsg">מכוון את המצלמה…</p>
 </div>
 
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
 <script>
 window.addEventListener('error',e=>{for(const id of ['scanHint','lmsg']){const h=document.getElementById(id);if(h)h.textContent='שגיאה: '+(e.message||'לא ידועה')}});
 window.addEventListener('unhandledrejection',e=>{const h=document.getElementById('lmsg');if(h)h.textContent='שגיאה: '+((e.reason&&(e.reason.code||e.reason.message))||'לא ידועה')});
@@ -280,23 +286,60 @@ $('csvBtn').addEventListener('click',()=>{
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='מכירות-'+iso(today())+'.csv';document.body.appendChild(a);a.click();a.remove();
 });
 
-/* ---------- live scanner ---------- */
-let qr=null,lastCode='',lastAt=0,scanning=false;
+/* ---------- live scanner (native BarcodeDetector, ZXing fallback) ---------- */
+let stream=null,track=null,timer=null,detector=null,zx=null,lastCode='',lastAt=0,scanning=false,devs=[],devIdx=-1,zoomLv=1;
+const FMT=['code_128','code_39','code_93','ean_13','ean_8','upc_a','upc_e','itf','codabar','qr_code','data_matrix'];
 function beep(){try{const C=window.AudioContext||window.webkitAudioContext;beep.c=beep.c||new C();const o=beep.c.createOscillator(),g=beep.c.createGain();o.frequency.value=1650;g.gain.value=.15;o.connect(g);g.connect(beep.c.destination);o.start();o.stop(beep.c.currentTime+.12)}catch(e){}try{navigator.vibrate&&navigator.vibrate(80)}catch(e){}}
+function loadZx(){if(window.ZXing)return Promise.resolve();return loadZx.p=loadZx.p||new Promise((ok,no)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js';s.onload=ok;s.onerror=()=>{loadZx.p=null;no()};document.head.appendChild(s)})}
+async function startCam(deviceId){
+  if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}
+  const v={width:{ideal:1920},height:{ideal:1080}};
+  if(deviceId)v.deviceId={exact:deviceId};else v.facingMode={ideal:'environment'};
+  stream=await navigator.mediaDevices.getUserMedia({video:v,audio:false});
+  const vid=$('vid');vid.srcObject=stream;try{await vid.play()}catch(e){}
+  track=stream.getVideoTracks()[0];
+  try{await track.applyConstraints({advanced:[{focusMode:'continuous'}]})}catch(e){}
+  const caps=(track.getCapabilities&&track.getCapabilities())||{};
+  $('torchBtn').hidden=!caps.torch;$('torchBtn').setAttribute('aria-pressed','false');
+  $('zoomBtn').hidden=!(caps.zoom&&caps.zoom.max>1);zoomLv=1;$('zoomBtn').textContent='🔍 1x';
+  try{devs=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='videoinput')}catch(e){devs=[]}
+  $('camBtn').hidden=devs.length<2;
+  const cur=track.getSettings&&track.getSettings().deviceId;const i=devs.findIndex(d=>d.deviceId===cur);if(i>=0)devIdx=i;
+}
 async function openScanner(){
   if(scanning)return;$('scanOv').hidden=false;document.body.style.overflow='hidden';
-  $('scanMsg').textContent='מכוון את המצלמה…';$('scanCount').textContent=batch?'📦 '+batch.codes.length+' ברקודים':'';
+  $('scanMsg').textContent='פותח מצלמה…';$('scanCount').textContent=batch?'📦 '+batch.codes.length+' ברקודים':'';
   try{if(beep.c&&beep.c.state==='suspended')beep.c.resume()}catch(e){}
-  const F=Html5QrcodeSupportedFormats;
-  if(!qr)qr=new Html5Qrcode('reader',{verbose:false,formatsToSupport:[F.CODE_128,F.CODE_39,F.CODE_93,F.EAN_13,F.EAN_8,F.UPC_A,F.UPC_E,F.ITF,F.CODABAR,F.QR_CODE,F.DATA_MATRIX],experimentalFeatures:{useBarCodeDetectorIfSupported:true}});
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){$('scanMsg').textContent='הדפדפן לא תומך במצלמה. פתח ב-Chrome או Safari.';return}
+  try{await startCam()}catch(e){$('scanMsg').textContent=(e&&e.name==='NotAllowedError')?'אין הרשאת מצלמה. אשר מצלמה לאתר בהגדרות הדפדפן ונסה שוב.':'לא הצלחתי לפתוח מצלמה ('+(e&&e.name||'')+')';return}
+  detector=null;
+  if('BarcodeDetector' in window){try{const sup=await BarcodeDetector.getSupportedFormats();const f=FMT.filter(x=>sup.includes(x));if(f.length)detector=new BarcodeDetector({formats:f})}catch(e){detector=null}}
+  if(!detector){try{await loadZx();const h=new Map();h.set(ZXing.DecodeHintType.TRY_HARDER,true);zx=new ZXing.MultiFormatReader();zx.setHints(h)}catch(e){$('scanMsg').textContent='בעיית אינטרנט – לא נטען רכיב הזיהוי';return}}
+  scanning=true;$('scanMsg').textContent=batch?'סרוק ברקוד אחרי ברקוד – כל אחד נוסף לרשימה':'שים את הברקוד בתוך המסגרת הצהובה';
+  tick();
+}
+const cv=document.createElement('canvas'),cx=cv.getContext('2d',{willReadFrequently:true});
+async function tick(){
+  if(!scanning)return;const vid=$('vid');let code=null;
   try{
-    await qr.start({facingMode:'environment'},{fps:12,qrbox:(w,h)=>({width:Math.floor(Math.min(w*.9,480)),height:Math.floor(Math.min(h*.45,200))})},onScan,()=>{});
-    scanning=true;$('scanMsg').textContent=batch?'סרוק ברקוד אחרי ברקוד – כל אחד נוסף לרשימה':'כוון לברקוד – הוא ייקלט לבד';
-  }catch(e){$('scanMsg').textContent='אין גישה למצלמה. אשר הרשאת מצלמה בהגדרות הטלפון ונסה שוב.'}
+    if(vid.readyState>=2&&vid.videoWidth){
+      if(detector){const r=await detector.detect(vid);if(r&&r.length)code=r[0].rawValue}
+      else{
+        const W=vid.videoWidth,H=vid.videoHeight,sw=W*.9,sh=H*.45,k=Math.min(1,1200/sw);
+        cv.width=Math.round(sw*k);cv.height=Math.round(sh*k);
+        cx.drawImage(vid,(W-sw)/2,(H-sh)/2,sw,sh,0,0,cv.width,cv.height);
+        const d=cx.getImageData(0,0,cv.width,cv.height).data,n=cv.width*cv.height,L=new Uint8ClampedArray(n);
+        for(let i=0;i<n;i++)L[i]=(d[i*4]*299+d[i*4+1]*587+d[i*4+2]*114)/1000;
+        try{const r=zx.decode(new ZXing.BinaryBitmap(new ZXing.HybridBinarizer(new ZXing.RGBLuminanceSource(L,cv.width,cv.height))));if(r)code=r.getText()}catch(e){}
+      }
+    }
+  }catch(e){}
+  if(code)onScan(code);
+  if(scanning)timer=setTimeout(tick,detector?120:200);
 }
 async function closeScanner(){
-  $('scanOv').hidden=true;document.body.style.overflow='';
-  if(qr&&scanning){try{await qr.stop()}catch(e){}}scanning=false;
+  scanning=false;clearTimeout(timer);$('scanOv').hidden=true;document.body.style.overflow='';
+  if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}$('vid').srcObject=null;
 }
 function onScan(text){
   const c=String(text).trim();const now=Date.now();
@@ -304,6 +347,9 @@ function onScan(text){
   if(batch){addBatch(c);$('scanCount').textContent='📦 '+batch.codes.length+' ברקודים';$('scanMsg').textContent='נוסף: '+c}
   else{closeScanner();$('scanHint').textContent='נסרק: '+c;showCode(c)}
 }
+$('torchBtn').addEventListener('click',async e=>{const b=e.currentTarget,on=b.getAttribute('aria-pressed')!=='true';try{await track.applyConstraints({advanced:[{torch:on}]});b.setAttribute('aria-pressed',String(on))}catch(err){}});
+$('zoomBtn').addEventListener('click',async()=>{const caps=track.getCapabilities().zoom;const lv=[1,2,3].filter(z=>z<=caps.max);zoomLv=lv[(lv.indexOf(zoomLv)+1)%lv.length]||1;try{await track.applyConstraints({advanced:[{zoom:Math.max(caps.min,zoomLv)}]});$('zoomBtn').textContent='🔍 '+zoomLv+'x'}catch(e){}});
+$('camBtn').addEventListener('click',async()=>{if(!devs.length)return;devIdx=(devIdx+1)%devs.length;try{await startCam(devs[devIdx].deviceId);$('scanMsg').textContent='מצלמה '+(devIdx+1)+' מתוך '+devs.length}catch(e){$('scanMsg').textContent='לא ניתן להחליף מצלמה'}});
 $('scanBtn').addEventListener('click',openScanner);
 $('scanClose').addEventListener('click',closeScanner);
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&scanning)closeScanner()});
