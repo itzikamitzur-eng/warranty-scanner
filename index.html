@@ -148,7 +148,7 @@ button.danger{color:var(--bad);border-color:currentColor;background:transparent}
 </div>
 
 <div class="wrap" id="app" hidden>
-  <header class="top"><h1>סורק אחריות</h1><span class="topr"><small id="conn">מתחבר…</small><button type="button" id="outBtn" class="mini">יציאה</button></span></header>
+  <header class="top"><h1>סורק אחריות</h1><span class="topr"><small id="conn">מתחבר…</small><small style="opacity:.5">v4</small><button type="button" id="outBtn" class="mini">יציאה</button></span></header>
 
   <section class="scan" aria-label="סריקה">
     <div class="bars" aria-hidden="true"></div>
@@ -314,7 +314,7 @@ async function openScanner(){
   try{await startCam()}catch(e){$('scanMsg').textContent=(e&&e.name==='NotAllowedError')?'אין הרשאת מצלמה. אשר מצלמה לאתר בהגדרות הדפדפן ונסה שוב.':'לא הצלחתי לפתוח מצלמה ('+(e&&e.name||'')+')';return}
   detector=null;
   if('BarcodeDetector' in window){try{const sup=await BarcodeDetector.getSupportedFormats();const f=FMT.filter(x=>sup.includes(x));if(f.length)detector=new BarcodeDetector({formats:f})}catch(e){detector=null}}
-  if(!detector){try{await loadZx();const h=new Map();h.set(ZXing.DecodeHintType.TRY_HARDER,true);zx=new ZXing.MultiFormatReader();zx.setHints(h)}catch(e){$('scanMsg').textContent='בעיית אינטרנט – לא נטען רכיב הזיהוי';return}}
+  try{await loadZx();const h=new Map();h.set(ZXing.DecodeHintType.TRY_HARDER,true);zx=new ZXing.MultiFormatReader();zx.setHints(h)}catch(e){zx=null;if(!detector){$('scanMsg').textContent='בעיית אינטרנט – לא נטען רכיב הזיהוי';return}}
   scanning=true;$('scanMsg').textContent=batch?'סרוק ברקוד אחרי ברקוד – כל אחד נוסף לרשימה':'שים את הברקוד בתוך המסגרת הצהובה';
   tick();
 }
@@ -323,8 +323,9 @@ async function tick(){
   if(!scanning)return;const vid=$('vid');let code=null;
   try{
     if(vid.readyState>=2&&vid.videoWidth){
-      if(detector){const r=await detector.detect(vid);if(r&&r.length)code=r[0].rawValue}
-      else{
+      tick.n=(tick.n||0)+1;
+      if(detector){try{const r=await detector.detect(vid);if(r&&r.length)code=r[0].rawValue}catch(e){}}
+      if(!code&&zx&&(!detector||tick.n%2===0)){
         const W=vid.videoWidth,H=vid.videoHeight,sw=W*.9,sh=H*.45,k=Math.min(1,1200/sw);
         cv.width=Math.round(sw*k);cv.height=Math.round(sh*k);
         cx.drawImage(vid,(W-sw)/2,(H-sh)/2,sw,sh,0,0,cv.width,cv.height);
@@ -335,7 +336,7 @@ async function tick(){
     }
   }catch(e){}
   if(code)onScan(code);
-  if(scanning)timer=setTimeout(tick,detector?120:200);
+  if(scanning)timer=setTimeout(tick,150);
 }
 async function closeScanner(){
   scanning=false;clearTimeout(timer);$('scanOv').hidden=true;document.body.style.overflow='';
