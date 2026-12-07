@@ -29,7 +29,7 @@ function cartonScan(L,W,H,onCode,onProgress){
   for(const t of [1000,650,1500])for(const v of [false,true])for(const b of findBoxes(L,W,H,v,t)){if(seen.some(o=>o[1]===v&&iou(o[0],b)>0.5))continue;seen.push([b,v]);jobs.push([b,v])}
   const hit=c=>{if(c&&!found.has(c)){found.add(c);onCode(c)}return !!c};
   jobs.forEach(([b,v],i)=>{
-    let ok=false;for(const [fx,fy] of [[0.05,0.15],[0.02,0.3],[0.1,0.2],[0.15,0.5]]){if(hit(decode1(L,W,H,b[0],b[1],b[2],b[3],v,fx,fy))){ok=true;break}}
+    let ok=false;for(const [fx,fy] of [[0.05,0.15],[0,0.1],[-0.02,0.1],[-0.04,0.1],[0.02,0.3],[-0.06,0.1],[0.1,0.2],[0.15,0.5]]){if(hit(decode1(L,W,H,b[0],b[1],b[2],b[3],v,fx,fy))){ok=true;break}}
     // merged region (several labels stuck together): sweep thin strips across it
     const long=v?b[3]-b[1]:b[2]-b[0],short=v?b[2]-b[0]:b[3]-b[1];
     if(short>long*0.35){const th=long*0.22,step=long*0.07;for(let o=0;o+th<=short+step;o+=step){const bb=v?[b[0]+o,b[1],b[0]+o+th,b[3]]:[b[0],b[1]+o,b[2],b[1]+o+th];hit(decode1(L,W,H,bb[0],bb[1],bb[2],bb[3],v,0.05,0))}}
