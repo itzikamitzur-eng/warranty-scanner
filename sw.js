@@ -1,5 +1,5 @@
 // Network-first: always fresh when online, falls back to cache offline.
-const C='ws-v7';
+const C='ws-v8';
 self.addEventListener('install',e=>{self.skipWaiting();e.waitUntil(caches.open(C).then(c=>c.addAll(['./','index.html','manifest.json','icon-192.png'])))});
 self.addEventListener('activate',e=>e.waitUntil(self.clients.claim()));
 self.addEventListener('fetch',e=>{
