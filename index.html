@@ -92,6 +92,7 @@ button.danger{color:var(--bad);border-color:currentColor;background:transparent}
 .bizl{display:grid;gap:4px;margin-top:16px;padding-top:14px;border-top:1.5px solid var(--line);font-size:14px;font-weight:500}
 .carton{background:var(--warnBg);border-radius:14px;padding:12px}
 .carton .pri{width:100%}
+.camtools .snap{background:var(--yel);color:#141412;font-weight:800}
 .s-mute{background:var(--line);color:var(--mute)}
 .repbox{margin-top:14px;padding:4px 14px;border-radius:14px;background:var(--warnBg)}
 .s-ok{background:var(--okBg);color:var(--ok)}.s-warn{background:var(--warnBg);color:var(--warn)}.s-bad{background:var(--badBg);color:var(--bad)}
@@ -150,7 +151,7 @@ button.danger{color:var(--bad);border-color:currentColor;background:transparent}
 </div>
 
 <div class="wrap" id="app" hidden>
-  <header class="top"><h1>סורק אחריות</h1><span class="topr"><small id="conn">מתחבר…</small><small style="opacity:.5">v9</small><button type="button" id="outBtn" class="mini">יציאה</button></span></header>
+  <header class="top"><h1>סורק אחריות</h1><span class="topr"><small id="conn">מתחבר…</small><small style="opacity:.5">v10</small><button type="button" id="outBtn" class="mini">יציאה</button></span></header>
 
   <section class="scan" aria-label="סריקה">
     <div class="bars" aria-hidden="true"></div>
@@ -187,7 +188,7 @@ button.danger{color:var(--bad);border-color:currentColor;background:transparent}
 <div class="scanov" id="scanOv" hidden>
   <div class="scanbar"><button type="button" id="scanClose" class="mini">✕ סגור</button><span id="scanCount"></span></div>
   <div class="camwrap"><video id="vid" playsinline muted autoplay></video><div class="aim"></div></div>
-  <div class="camtools"><button type="button" id="zoomBtn" class="mini" hidden>🔍 1x</button><button type="button" id="torchBtn" class="mini" hidden aria-pressed="false">🔦</button><button type="button" id="camBtn" class="mini" hidden>🔄 מצלמה</button></div>
+  <div class="camtools"><button type="button" id="zoomBtn" class="mini" hidden>🔍 1x</button><button type="button" id="torchBtn" class="mini" hidden aria-pressed="false">🔦</button><button type="button" id="camBtn" class="mini" hidden>🔄 מצלמה</button><button type="button" id="snapBtn" class="mini snap" hidden>📸 צלם קרטון</button></div>
   <p class="scanmsg" id="scanMsg">מכוון את המצלמה…</p>
 </div>
 
@@ -298,10 +299,13 @@ function cartonEnd(){if(cartonWorker){cartonWorker.terminate();cartonWorker=null
 $('cartonStop').addEventListener('click',cartonEnd);
 $('cartonIn').addEventListener('change',async e=>{
   const f=e.target.files&&e.target.files[0];if(!f||!batch)return;
+  let img;try{img=await createImageBitmap(f)}catch(err){const u=URL.createObjectURL(f);img=await new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=no;i.src=u})}
+  processCarton(img,img.width||img.naturalWidth,img.height||img.naturalHeight);
+});
+async function processCarton(img,iw,ih){
   cartonFound=0;cartonInfo='';$('cartonCnt').textContent='0';$('cartonBar').style.width='0';$('cartonMsg').textContent='ברקודים נמצאו – ממשיך לחפש…';$('cartonOv').classList.add('on');
   const add=c=>{if(addBatch(c,true)){cartonFound++;$('cartonCnt').textContent=cartonFound;try{navigator.vibrate&&navigator.vibrate(30)}catch(err){}}};
-  let img;try{img=await createImageBitmap(f)}catch(err){const u=URL.createObjectURL(f);img=await new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=no;i.src=u})}
-  const iw=img.width||img.naturalWidth,ih=img.height||img.naturalHeight,k=Math.min(1,3000/Math.max(iw,ih)),W=Math.round(iw*k),H=Math.round(ih*k);
+  const k=Math.min(1,3000/Math.max(iw,ih)),W=Math.round(iw*k),H=Math.round(ih*k);
   const c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(img,0,0,W,H);
   // fast path: the phone's own detector finds many codes at once (Android)
   if('BarcodeDetector' in window){try{const d=new BarcodeDetector();for(const r of await d.detect(c))add(r.rawValue);
@@ -317,7 +321,7 @@ $('cartonIn').addEventListener('change',async e=>{
     if(d.done){if(d.error){wk.terminate();cartonWorker=null;inline()}else fin('אזורים: '+d.regions)}};
   wk.onerror=ev=>{ev.preventDefault&&ev.preventDefault();wk.terminate();cartonWorker=null;inline()};
   wk.postMessage({L:L.slice(),W,H});
-});
+}
 
 /* ---------- live scanner (native BarcodeDetector, ZXing fallback) ---------- */
 let stream=null,track=null,timer=null,detector=null,zx=null,lastCode='',lastAt=0,scanning=false,devs=[],devIdx=-1,zoomLv=1;
@@ -326,7 +330,7 @@ function beep(){try{const C=window.AudioContext||window.webkitAudioContext;beep.
 function loadZx(){if(window.ZXing)return Promise.resolve();return loadZx.p=loadZx.p||new Promise((ok,no)=>{const s=document.createElement('script');s.src='zxing.min.js';s.onload=ok;s.onerror=()=>{loadZx.p=null;no()};document.head.appendChild(s)})}
 async function startCam(deviceId){
   if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}
-  const v={width:{ideal:1920},height:{ideal:1080}};
+  const v=batch?{width:{ideal:3840},height:{ideal:2160}}:{width:{ideal:1920},height:{ideal:1080}};
   if(deviceId)v.deviceId={exact:deviceId};else v.facingMode={ideal:'environment'};
   stream=await navigator.mediaDevices.getUserMedia({video:v,audio:false});
   const vid=$('vid');vid.srcObject=stream;try{await vid.play()}catch(e){}
@@ -341,6 +345,7 @@ async function startCam(deviceId){
 }
 async function openScanner(){
   if(scanning)return;$('scanOv').hidden=false;document.body.style.overflow='hidden';
+  $('snapBtn').hidden=!batch;
   $('scanMsg').textContent='פותח מצלמה…';$('scanCount').textContent=batch?'📦 '+batch.codes.length+' ברקודים':'';
   try{if(beep.c&&beep.c.state==='suspended')beep.c.resume()}catch(e){}
   if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){$('scanMsg').textContent='הדפדפן לא תומך במצלמה. פתח ב-Chrome או Safari.';return}
@@ -348,7 +353,7 @@ async function openScanner(){
   detector=null;
   if('BarcodeDetector' in window){try{const sup=await BarcodeDetector.getSupportedFormats();const f=FMT.filter(x=>sup.includes(x));if(f.length)detector=new BarcodeDetector({formats:f})}catch(e){detector=null}}
   try{await loadZx();const h=new Map();h.set(ZXing.DecodeHintType.TRY_HARDER,true);zx=new ZXing.MultiFormatReader();zx.setHints(h)}catch(e){zx=null;if(!detector){$('scanMsg').textContent='בעיית אינטרנט – לא נטען רכיב הזיהוי';return}}
-  scanning=true;$('scanMsg').textContent=batch?'סרוק ברקוד אחרי ברקוד – כל אחד נוסף לרשימה':'שים את הברקוד בתוך המסגרת הצהובה';
+  scanning=true;$('scanMsg').textContent=batch?'סרוק ברקוד אחרי ברקוד, או לחץ 📸 לצילום כל הקרטון בבת אחת':'שים את הברקוד בתוך המסגרת הצהובה';
   tick();
 }
 const cv=document.createElement('canvas'),cx=cv.getContext('2d',{willReadFrequently:true});
@@ -386,6 +391,11 @@ $('zoomBtn').addEventListener('click',async()=>{const caps=track.getCapabilities
 $('camBtn').addEventListener('click',async()=>{if(!devs.length)return;devIdx=(devIdx+1)%devs.length;try{await startCam(devs[devIdx].deviceId);$('scanMsg').textContent='מצלמה '+(devIdx+1)+' מתוך '+devs.length}catch(e){$('scanMsg').textContent='לא ניתן להחליף מצלמה'}});
 $('scanBtn').addEventListener('click',openScanner);
 $('scanClose').addEventListener('click',closeScanner);
+$('snapBtn').addEventListener('click',async()=>{const vid=$('vid');if(!vid.videoWidth)return;
+  const c=document.createElement('canvas');c.width=vid.videoWidth;c.height=vid.videoHeight;c.getContext('2d').drawImage(vid,0,0);
+  $('scanMsg').textContent='מצלם…';
+  if(track&&window.ImageCapture){try{const bmp=await Promise.race([new ImageCapture(track).takePhoto().then(b=>createImageBitmap(b)),new Promise((_,no)=>setTimeout(()=>no('timeout'),2500))]);if(bmp.width>=c.width){closeScanner();processCarton(bmp,bmp.width,bmp.height);return}}catch(e){}}
+  closeScanner();processCarton(c,c.width,c.height)});
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&scanning)closeScanner()});
 $('manualForm').addEventListener('submit',e=>{e.preventDefault();const v=$('manualCode').value.trim();if(!v)return;if(batch){addBatch(v);$('manualCode').value='';$('manualCode').focus()}else{showCode(v);$('manualCode').blur()}});
 const handleCode=c=>batch?addBatch(c):showCode(c);
@@ -427,7 +437,7 @@ function renderBatch(){
   '<div class="full chips" id="bPresets">'+[6,12,24,36,60].map(m=>'<button type="button" data-m="'+m+'" aria-pressed="'+(Number(b.months)===m)+'">'+(m%12?m+' חודשים':m===12?'שנה':m/12+' שנים')+'</button>').join('')+'</div>'+
   '<label class="full">שם מוצר לכולם (אפשר לשנות לכל ברקוד בנפרד)<input name="product" value="'+esc(b.product)+'"></label>'+
   '<label class="full">הערות<input name="notes" value="'+esc(b.notes)+'"></label>'+
-  '<div class="full carton"><button type="button" id="cartonBtn" class="pri">📸 צלם קרטון שלם – כל הברקודים בבת אחת</button><p class="end" style="margin:6px 0 0">מצלמים את כל הצד של הקרטון בתמונה אחת, חד ומקרוב ככל האפשר. מה שלא נקלט – סורקים אחר כך אחד-אחד.</p></div>'+
+  '<div class="full carton"><button type="button" id="cartonBtn" class="pri">📸 צלם קרטון שלם – כל הברקודים בבת אחת</button><p class="end" style="margin:6px 0 0">המצלמה נפתחת: מכוונים לכל המדבקות ולוחצים <b>📸 צלם קרטון</b>. מה שלא נקלט – סורקים אחר כך אחד-אחד.</p><button type="button" id="galleryBtn" class="linkbtn" style="color:var(--ink)!important;padding:0">או בחר תמונה מהגלריה</button></div>'+
   '<label class="full">הדבקת רשימת ברקודים (לא חובה)<textarea id="bPaste" placeholder="ברקוד בכל שורה"></textarea></label>'+
   '<div class="full"><button type="button" id="bPasteBtn">הוסף מהרשימה</button></div>'+
   '<div class="full"><h3 style="font-size:18px;margin:6px 0 4px">ברקודים <span class="cnt" id="bCnt">0</span></h3><div id="bList"></div></div>'+
@@ -437,7 +447,8 @@ function renderBatch(){
     if(n==='months')for(const x of $('bPresets').children)x.setAttribute('aria-pressed',String(Number(x.dataset.m)===b.months));
     if(e.target.dataset.i!=null){b.codes[e.target.dataset.i].product=e.target.value}});
   $('bPresets').addEventListener('click',e=>{const x=e.target.closest('button');if(!x)return;b.months=Number(x.dataset.m);f.months.value=b.months;for(const y of $('bPresets').children)y.setAttribute('aria-pressed',String(y===x))});
-  $('cartonBtn').addEventListener('click',()=>{$('cartonIn').value='';$('cartonIn').click()});
+  $('cartonBtn').addEventListener('click',()=>openScanner());
+  $('galleryBtn').addEventListener('click',()=>{$('cartonIn').value='';$('cartonIn').click()});
   $('bPasteBtn').addEventListener('click',()=>{const v=$('bPaste').value;if(v.trim()){addBatch(v);$('bPaste').value=''}});
   $('bCancel').addEventListener('click',()=>{if(b.codes.length)ask('לבטל את המכירה המרובה? הברקודים שנסרקו לא יישמרו.',endBatch);else endBatch()});
   $('bList').addEventListener('click',e=>{const x=e.target.closest('[data-rm]');if(x){b.codes.splice(Number(x.dataset.rm),1);renderBatchList()}});
