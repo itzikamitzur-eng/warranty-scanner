@@ -90,6 +90,8 @@ button.danger{color:var(--bad);border-color:currentColor;background:transparent}
 .camtools .mini[aria-pressed=true]{background:var(--yel);color:#141412}
 .scanmsg{color:#fff;text-align:center;padding:14px 16px max(18px,env(safe-area-inset-bottom));margin:0;font-weight:500;background:rgba(0,0,0,.6)}
 .bizl{display:grid;gap:4px;margin-top:16px;padding-top:14px;border-top:1.5px solid var(--line);font-size:14px;font-weight:500}
+.carton{background:var(--warnBg);border-radius:14px;padding:12px}
+.carton .pri{width:100%}
 .s-mute{background:var(--line);color:var(--mute)}
 .repbox{margin-top:14px;padding:4px 14px;border-radius:14px;background:var(--warnBg)}
 .s-ok{background:var(--okBg);color:var(--ok)}.s-warn{background:var(--warnBg);color:var(--warn)}.s-bad{background:var(--badBg);color:var(--bad)}
@@ -148,7 +150,7 @@ button.danger{color:var(--bad);border-color:currentColor;background:transparent}
 </div>
 
 <div class="wrap" id="app" hidden>
-  <header class="top"><h1>סורק אחריות</h1><span class="topr"><small id="conn">מתחבר…</small><small style="opacity:.5">v5</small><button type="button" id="outBtn" class="mini">יציאה</button></span></header>
+  <header class="top"><h1>סורק אחריות</h1><span class="topr"><small id="conn">מתחבר…</small><small style="opacity:.5">v6</small><button type="button" id="outBtn" class="mini">יציאה</button></span></header>
 
   <section class="scan" aria-label="סריקה">
     <div class="bars" aria-hidden="true"></div>
@@ -180,6 +182,8 @@ button.danger{color:var(--bad);border-color:currentColor;background:transparent}
 
 <div class="ov" id="ov"><div class="dlg" role="dialog" aria-modal="true"><p id="dlgText" style="margin-top:0;font-weight:500"></p><div class="row"><button class="danger" id="dlgYes">מחק</button><button id="dlgNo">ביטול</button></div></div></div>
 <div class="toast" id="toast" role="status"></div>
+<input type="file" id="cartonIn" accept="image/*" capture="environment" class="vh">
+<div class="ov" id="cartonOv"><div class="dlg" role="dialog" aria-modal="true"><h3 style="margin:0 0 8px;font-size:20px">📸 מחפש ברקודים בתמונה…</h3><p style="margin:0;font:800 40px Rubik,sans-serif" id="cartonCnt">0</p><p class="end" id="cartonMsg" style="margin:4px 0 12px">ברקודים נמצאו</p><div style="height:8px;background:var(--line);border-radius:4px;overflow:hidden"><div id="cartonBar" style="height:100%;width:0;background:var(--yel);transition:width .2s"></div></div><div class="row"><button class="pri" id="cartonStop">סיום</button></div></div></div>
 <div class="scanov" id="scanOv" hidden>
   <div class="scanbar"><button type="button" id="scanClose" class="mini">✕ סגור</button><span id="scanCount"></span></div>
   <div class="camwrap"><video id="vid" playsinline muted autoplay></video><div class="aim"></div></div>
@@ -286,6 +290,57 @@ $('csvBtn').addEventListener('click',()=>{
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='מכירות-'+iso(today())+'.csv';document.body.appendChild(a);a.click();a.remove();
 });
 
+/* ---------- carton: many barcodes in one photo ---------- */
+const WORKER_SRC=`importScripts('https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js');
+function findBoxes(L,W,H,vertical){
+  const s=Math.max(1,Math.round(Math.max(W,H)/1000)),w=Math.floor(W/s),h=Math.floor(H/s),g=new Float32Array(w*h);
+  for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x++){const X=x*s,Y=y*s,gx=Math.abs(L[Y*W+X+s]-L[Y*W+X-s]),gy=Math.abs(L[(Y+s)*W+X]-L[(Y-s)*W+X]);g[y*w+x]=Math.max(0,vertical?gy-gx:gx-gy)}
+  const rx=vertical?Math.max(2,Math.round(w/250)):Math.max(3,Math.round(w/120)),ry=vertical?Math.max(3,Math.round(w/120)):Math.max(2,Math.round(w/250)),b=new Float32Array(w*h),b2=new Float32Array(w*h);
+  for(let y=0;y<h;y++){let a=0;for(let x=0;x<w;x++){a+=g[y*w+x];if(x>2*rx)a-=g[y*w+x-2*rx-1];b[y*w+Math.max(0,x-rx)]=a}}
+  for(let x=0;x<w;x++){let a=0;for(let y=0;y<h;y++){a+=b[y*w+x];if(y>2*ry)a-=b[(y-2*ry-1)*w+x];b2[Math.max(0,y-ry)*w+x]=a}}
+  let mean=0;for(let i=0;i<b2.length;i++)mean+=b2[i];mean/=b2.length;let sd=0;for(let i=0;i<b2.length;i++)sd+=(b2[i]-mean)**2;sd=Math.sqrt(sd/b2.length);
+  const th=mean+sd,m=new Uint8Array(w*h);for(let i=0;i<w*h;i++)m[i]=b2[i]>th?1:0;
+  const lab=new Int32Array(w*h),boxes=[],st=[];let n=0;
+  for(let i=0;i<w*h;i++){if(!m[i]||lab[i])continue;n++;let x1=1e9,y1=1e9,x2=-1,y2=-1,cnt=0;st.push(i);lab[i]=n;
+    while(st.length){const j=st.pop(),x=j%w,y=(j/w)|0;cnt++;if(x<x1)x1=x;if(x>x2)x2=x;if(y<y1)y1=y;if(y>y2)y2=y;
+      for(const k of [j-1,j+1,j-w,j+w]){if(k>=0&&k<w*h&&m[k]&&!lab[k]&&Math.abs((k%w)-x)<=1){lab[k]=n;st.push(k)}}}
+    const bw=x2-x1+1,bh=y2-y1+1,long=vertical?bh:bw,short=vertical?bw:bh,dim=vertical?h:w;
+    if(cnt>40&&long>dim*0.06&&long>short*1.3)boxes.push([x1*s,y1*s,x2*s+s,y2*s+s])}
+  return boxes}
+function decode1(L,W,H,x1,y1,x2,y2,rot,fx,fy){
+  const a=rot?(y2-y1):(x2-x1),c=rot?(x2-x1):(y2-y1),pa=a*fx,pc=c*fy;
+  if(rot){y1-=pa;y2+=pa;x1-=pc;x2+=pc}else{x1-=pa;x2+=pa;y1-=pc;y2+=pc}
+  x1=Math.max(0,x1|0);x2=Math.min(W,x2|0);y1=Math.max(0,y1|0);y2=Math.min(H,y2|0);
+  let w=x2-x1,h=y2-y1;if(w<8||h<8)return null;let t=new Uint8ClampedArray(w*h);for(let y=0;y<h;y++)t.set(L.subarray((y1+y)*W+x1,(y1+y)*W+x2),y*w);
+  if(rot){const r=new Uint8ClampedArray(w*h);for(let y=0;y<h;y++)for(let x=0;x<w;x++)r[x*h+(h-1-y)]=t[y*w+x];t=r;const q=w;w=h;h=q}
+  const rd=new ZXing.MultiFormatReader();rd.setHints(new Map([[ZXing.DecodeHintType.TRY_HARDER,true]]));
+  for(const B of [ZXing.HybridBinarizer,ZXing.GlobalHistogramBinarizer]){try{return rd.decode(new ZXing.BinaryBitmap(new B(new ZXing.RGBLuminanceSource(t,w,h)))).getText()}catch(e){}}return null}
+onmessage=e=>{const {L,W,H}=e.data;const found=new Set();
+  const jobs=[];for(const v of [false,true])for(const b of findBoxes(L,W,H,v))jobs.push([b,v]);
+  jobs.forEach(([b,v],i)=>{for(const [fx,fy] of [[0.05,0.15],[0.02,0.3],[0.1,0.2],[0.15,0.5]]){const c=decode1(L,W,H,b[0],b[1],b[2],b[3],v,fx,fy);if(c){if(!found.has(c)){found.add(c);postMessage({code:c})}break}}postMessage({progress:(i+1)/jobs.length})});
+  postMessage({done:true})}`;
+let cartonWorker=null,cartonFound=0;
+function cartonEnd(){if(cartonWorker){cartonWorker.terminate();cartonWorker=null}$('cartonOv').classList.remove('on');
+  toast(cartonFound?'נוספו '+cartonFound+' ברקודים מהתמונה ✓':'לא נמצאו ברקודים – נסה תמונה חדה וקרובה יותר')}
+$('cartonStop').addEventListener('click',cartonEnd);
+$('cartonIn').addEventListener('change',async e=>{
+  const f=e.target.files&&e.target.files[0];if(!f||!batch)return;
+  cartonFound=0;$('cartonCnt').textContent='0';$('cartonBar').style.width='0';$('cartonMsg').textContent='ברקודים נמצאו – ממשיך לחפש…';$('cartonOv').classList.add('on');
+  const add=c=>{if(addBatch(c,true)){cartonFound++;$('cartonCnt').textContent=cartonFound;try{navigator.vibrate&&navigator.vibrate(30)}catch(err){}}};
+  let img;try{img=await createImageBitmap(f)}catch(err){const u=URL.createObjectURL(f);img=await new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=no;i.src=u})}
+  const iw=img.width||img.naturalWidth,ih=img.height||img.naturalHeight,k=Math.min(1,3000/Math.max(iw,ih)),W=Math.round(iw*k),H=Math.round(ih*k);
+  const c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(img,0,0,W,H);
+  // fast path: the phone's own detector finds many codes at once (Android)
+  if('BarcodeDetector' in window){try{const d=new BarcodeDetector();for(const r of await d.detect(c))add(r.rawValue);
+    const tw=W/2,th=H/3;for(let ty=0;ty<3;ty++)for(let tx=0;tx<2;tx++){const t=document.createElement('canvas');t.width=tw;t.height=th;t.getContext('2d').drawImage(c,tx*tw,ty*th,tw,th,0,0,tw,th);for(const r of await d.detect(t))add(r.rawValue)}}catch(err){}}
+  const dd=x.getImageData(0,0,W,H).data,L=new Uint8ClampedArray(W*H);for(let i=0;i<W*H;i++)L[i]=(dd[i*4]*299+dd[i*4+1]*587+dd[i*4+2]*114)/1000;
+  try{cartonWorker=new Worker(URL.createObjectURL(new Blob([WORKER_SRC],{type:'text/javascript'})))}catch(err){cartonEnd();return}
+  cartonWorker.onmessage=m=>{const d=m.data;if(d.code)add(d.code);if(d.progress!=null)$('cartonBar').style.width=Math.round(d.progress*100)+'%';
+    if(d.done){$('cartonMsg').textContent='סיימתי לחפש';setTimeout(cartonEnd,900)}};
+  cartonWorker.onerror=()=>cartonEnd();
+  cartonWorker.postMessage({L,W,H},[L.buffer]);
+});
+
 /* ---------- live scanner (native BarcodeDetector, ZXing fallback) ---------- */
 let stream=null,track=null,timer=null,detector=null,zx=null,lastCode='',lastAt=0,scanning=false,devs=[],devIdx=-1,zoomLv=1;
 const FMT=['code_128','code_39','code_93','ean_13','ean_8','upc_a','upc_e','itf','codabar','qr_code','data_matrix'];
@@ -374,12 +429,14 @@ function endBatch(){
   $('scanHint').textContent='המצלמה תיפתח, צלם את הברקוד מקרוב ובאור טוב.';
   $('result').hidden=true;
 }
-function addBatch(raw){
+function addBatch(raw,quiet){
   const list=String(raw).split(/[\s,;]+/).map(s=>s.trim()).filter(Boolean);let added=0,dup=0;
   for(const c of list){if(batch.codes.some(x=>x.code===c)){dup++;continue}
     const prev=rows.find(r=>String(r.code)===c);batch.codes.push({code:c,product:prev?prev.product||'':'',sold:!!prev});added++}
   renderBatchList();
+  if(quiet)return added;
   if(added)toast('נוסף ✓ סה״כ '+batch.codes.length);else if(dup)toast('הברקוד כבר ברשימה');
+  return added;
 }
 function renderBatch(){
   const b=batch,el=$('result');el.hidden=false;
@@ -392,6 +449,7 @@ function renderBatch(){
   '<div class="full chips" id="bPresets">'+[6,12,24,36,60].map(m=>'<button type="button" data-m="'+m+'" aria-pressed="'+(Number(b.months)===m)+'">'+(m%12?m+' חודשים':m===12?'שנה':m/12+' שנים')+'</button>').join('')+'</div>'+
   '<label class="full">שם מוצר לכולם (אפשר לשנות לכל ברקוד בנפרד)<input name="product" value="'+esc(b.product)+'"></label>'+
   '<label class="full">הערות<input name="notes" value="'+esc(b.notes)+'"></label>'+
+  '<div class="full carton"><button type="button" id="cartonBtn" class="pri">📸 צלם קרטון שלם – כל הברקודים בבת אחת</button><p class="end" style="margin:6px 0 0">מצלמים את כל הצד של הקרטון בתמונה אחת, חד ומקרוב ככל האפשר. מה שלא נקלט – סורקים אחר כך אחד-אחד.</p></div>'+
   '<label class="full">הדבקת רשימת ברקודים (לא חובה)<textarea id="bPaste" placeholder="ברקוד בכל שורה"></textarea></label>'+
   '<div class="full"><button type="button" id="bPasteBtn">הוסף מהרשימה</button></div>'+
   '<div class="full"><h3 style="font-size:18px;margin:6px 0 4px">ברקודים <span class="cnt" id="bCnt">0</span></h3><div id="bList"></div></div>'+
@@ -401,6 +459,7 @@ function renderBatch(){
     if(n==='months')for(const x of $('bPresets').children)x.setAttribute('aria-pressed',String(Number(x.dataset.m)===b.months));
     if(e.target.dataset.i!=null){b.codes[e.target.dataset.i].product=e.target.value}});
   $('bPresets').addEventListener('click',e=>{const x=e.target.closest('button');if(!x)return;b.months=Number(x.dataset.m);f.months.value=b.months;for(const y of $('bPresets').children)y.setAttribute('aria-pressed',String(y===x))});
+  $('cartonBtn').addEventListener('click',()=>{$('cartonIn').value='';$('cartonIn').click()});
   $('bPasteBtn').addEventListener('click',()=>{const v=$('bPaste').value;if(v.trim()){addBatch(v);$('bPaste').value=''}});
   $('bCancel').addEventListener('click',()=>{if(b.codes.length)ask('לבטל את המכירה המרובה? הברקודים שנסרקו לא יישמרו.',endBatch);else endBatch()});
   $('bList').addEventListener('click',e=>{const x=e.target.closest('[data-rm]');if(x){b.codes.splice(Number(x.dataset.rm),1);renderBatchList()}});
