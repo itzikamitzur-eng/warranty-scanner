@@ -94,6 +94,9 @@ button.danger{color:var(--bad);border-color:currentColor;background:transparent}
 .carton .pri{width:100%}
 .camtools .snap{background:var(--yel);color:#141412;font-weight:800}
 .pickc{min-height:42px;border-style:dashed;font-weight:700;justify-self:start}
+.sugg{position:relative;z-index:5;margin-top:4px;background:var(--card);border:1.5px solid var(--line);border-radius:12px;box-shadow:0 10px 24px -10px rgba(0,0,0,.35);overflow:hidden}
+.sugg button{display:flex;gap:10px;align-items:center;width:100%;border:0;border-radius:0;border-bottom:1px solid var(--line);text-align:start;min-height:48px;background:transparent}
+.sugg button:last-child{border-bottom:0}.sugg span{color:var(--mute);font-size:14px}.sugg em{margin-inline-start:auto;font-style:normal;font-size:12px;color:var(--ok)}
 .s-mute{background:var(--line);color:var(--mute)}
 .repbox{margin-top:14px;padding:4px 14px;border-radius:14px;background:var(--warnBg)}
 .s-ok{background:var(--okBg);color:var(--ok)}.s-warn{background:var(--warnBg);color:var(--warn)}.s-bad{background:var(--badBg);color:var(--bad)}
@@ -152,7 +155,7 @@ button.danger{color:var(--bad);border-color:currentColor;background:transparent}
 </div>
 
 <div class="wrap" id="app" hidden>
-  <header class="top"><h1>סורק אחריות</h1><span class="topr"><small id="conn">מתחבר…</small><small style="opacity:.5">v11</small><button type="button" id="outBtn" class="mini">יציאה</button></span></header>
+  <header class="top"><h1>סורק אחריות</h1><span class="topr"><small id="conn">מתחבר…</small><small style="opacity:.5">v12</small><button type="button" id="outBtn" class="mini">יציאה</button></span></header>
 
   <section class="scan" aria-label="סריקה">
     <div class="bars" aria-hidden="true"></div>
@@ -179,6 +182,13 @@ button.danger{color:var(--bad);border-color:currentColor;background:transparent}
     <div class="chips" id="filters" style="margin-top:10px"></div>
     <div class="list" id="list" style="margin-top:8px"><p class="empty">טוען…</p></div>
     <label class="bizl">שם העסק (יופיע בתעודת האחריות בווטסאפ)<input id="bizName" autocomplete="organization" placeholder="למשל: שם החנות שלך"></label>
+    <div class="bizl"><span>אנשי קשר לחיפוש מהיר <span class="end" id="ctCount"></span></span>
+      <div class="row" style="margin:0"><button type="button" id="ctImport">📇 ייבוא אנשי קשר</button><button type="button" id="ctClear" class="danger" hidden>מחק רשימה</button></div>
+      <details class="end"><summary>איך מוציאים קובץ אנשי קשר מהטלפון?</summary>
+        <p style="margin:6px 0"><b>אייפון:</b> אפליקציית אנשי קשר ← "רשימות" למעלה ← לחיצה ארוכה על "כל אנשי הקשר" ← "ייצוא" ← "שמור בקבצים". חוזרים לכאן, לוחצים "ייבוא אנשי קשר" ובוחרים את הקובץ.</p>
+        <p style="margin:6px 0"><b>גלקסי:</b> אנשי קשר ← ☰ ← "ניהול אנשי קשר" ← "ייבוא או ייצוא" ← "ייצוא" ← לאחסון הטלפון. חוזרים לכאן ובוחרים את הקובץ (.vcf).</p>
+      </details>
+      <input type="file" id="ctFile" accept=".vcf,text/vcard,text/x-vcard,text/directory" class="vh"></div>
   </section>
 </div>
 
@@ -253,6 +263,8 @@ function listen(uid){
   col=fs.collection('users').doc(uid).collection('sales');
   rcol=fs.collection('users').doc(uid).collection('repairs');
   bizRef=fs.collection('users').doc(uid).collection('meta').doc('settings');
+  ctCol=fs.collection('users').doc(uid).collection('contacts');
+  unsubs.push(ctCol.onSnapshot(s=>{contacts=[];s.docs.forEach(d=>{const l=d.data().list||[];for(const x of l)contacts.push(x)});renderCtCount()},()=>{}));
   unsubs.push(bizRef.onSnapshot(d=>{biz=d.exists?String(d.data().name||''):'';if(document.activeElement!==$('bizName'))$('bizName').value=biz},()=>{}));
   $('conn').textContent='מתחבר…';
   unsubs.push(col.orderBy('created','desc').onSnapshot({includeMetadataChanges:true},s=>{
@@ -292,8 +304,45 @@ $('csvBtn').addEventListener('click',()=>{
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='מכירות-'+iso(today())+'.csv';document.body.appendChild(a);a.click();a.remove();
 });
 
+/* ---------- contacts: import a vCard file, then type-to-search ---------- */
+let contacts=[],ctCol=null;
+function renderCtCount(){$('ctCount').textContent=contacts.length?'('+contacts.length+' שמורים)':'(לא יובאו עדיין)';$('ctClear').hidden=!contacts.length}
+function parseVcf(txt){
+  txt=txt.replace(/\r\n[ \t]/g,'').replace(/\n[ \t]/g,'');const out=[];
+  const qp=v=>{try{return decodeURIComponent(v.replace(/=\r?\n/g,'').replace(/=([0-9A-F]{2})/gi,'%$1'))}catch(e){return v}};
+  for(const card of txt.split(/BEGIN:VCARD/i).slice(1)){let fn='',n='';const tels=[];
+    for(const line of card.split(/\r?\n/)){const i=line.indexOf(':');if(i<0)continue;const k=line.slice(0,i).toUpperCase(),v0=line.slice(i+1).trim(),v=/QUOTED-PRINTABLE/.test(k)?qp(v0):v0;
+      const key=k.replace(/^ITEM\d+\./,'').split(';')[0];
+      if(key==='FN')fn=v;else if(key==='N'&&!n)n=v.split(';').slice(0,2).reverse().join(' ').trim();else if(key==='TEL')tels.push(v)}
+    const name=(fn||n).replace(/\\,/g,',').trim();if(!name||!tels.length)continue;
+    const mob=tels.find(t=>/^(\+?972|0)?5/.test(t.replace(/[^\d+]/g,'').replace(/^\+/,'')))||tels[0];out.push([name,normPhone(mob)])}
+  const seen=new Set();return out.filter(([a,b])=>{const k=a+'|'+b;if(seen.has(k))return false;seen.add(k);return true})}
+$('ctImport').addEventListener('click',()=>{$('ctFile').value='';$('ctFile').click()});
+$('ctFile').addEventListener('change',async e=>{const f=e.target.files&&e.target.files[0];if(!f||!ctCol)return;
+  let list=[];try{list=parseVcf(await f.text())}catch(err){}
+  if(!list.length){toast('לא נמצאו אנשי קשר בקובץ');return}
+  try{const old=await ctCol.get();for(const d of old.docs)await d.ref.delete();
+    for(let i=0;i<list.length;i+=800)await ctCol.doc('c'+(i/800)).set({list:list.slice(i,i+800).map(x=>[x[0],x[1]])});
+    toast('יובאו '+list.length+' אנשי קשר ✓')}catch(err){toast('הייבוא נכשל – נסה שוב')}});
+$('ctClear').addEventListener('click',()=>ask('למחוק את רשימת אנשי הקשר מהאפליקציה? (בטלפון עצמו לא נמחק כלום)',async()=>{try{const old=await ctCol.get();for(const d of old.docs)await d.ref.delete();toast('נמחק')}catch(err){}},'מחק'));
+function ctSearch(q){q=q.trim().toLowerCase();if(!q)return [];const qd=q.replace(/\D/g,'');const pool=new Map();
+  for(const r of rows.concat(reps)){const nm=r.customer||r.owner;if(nm)pool.set(nm+'|'+(r.phone||''),[nm,r.phone||'','לקוח קיים'])}
+  for(const [nm,ph] of contacts)if(!pool.has(nm+'|'+ph))pool.set(nm+'|'+ph,[nm,ph,'']);
+  const res=[];for(const v of pool.values()){const nm=v[0].toLowerCase();const hit=nm.split(/\s+/).some(w=>w.startsWith(q))||nm.startsWith(q)||(qd.length>=3&&v[1].replace(/\D/g,'').includes(qd));if(hit)res.push(v);if(res.length>=30)break}
+  return res.sort((a,b)=>(b[2]?1:0)-(a[2]?1:0)||a[0].localeCompare(b[0],'he')).slice(0,8)}
+document.addEventListener('input',e=>{const el=e.target;if(!el.matches||!el.matches('form [name=customer],form [name=owner]'))return;
+  let box=el.parentNode.querySelector('.sugg');if(!box){box=document.createElement('div');box.className='sugg';el.after(box)}
+  const m=ctSearch(el.value);if(!m.length){box.innerHTML='';box.hidden=true;return}
+  box.hidden=false;box.innerHTML=m.map((x,i)=>'<button type="button" data-i="'+i+'"><b>'+esc(x[0])+'</b><span class="ltr">'+esc(x[1])+'</span>'+(x[2]?'<em>'+esc(x[2])+'</em>':'')+'</button>').join('');
+  box._m=m});
+document.addEventListener('pointerdown',e=>{const b=e.target.closest('.sugg button');if(!b)return;e.preventDefault();const box=b.parentNode,x=box._m[+b.dataset.i],f=box.closest('form');
+  const nameIn=f.querySelector('[name=customer],[name=owner]'),telIn=f.querySelector('[name=phone]');nameIn.value=x[0];if(x[1])telIn.value=x[1];
+  nameIn.dispatchEvent(new Event('input',{bubbles:true}));telIn.dispatchEvent(new Event('input',{bubbles:true}));box.innerHTML='';box.hidden=true});
+document.addEventListener('focusout',e=>{if(e.target.matches&&e.target.matches('form [name=customer],form [name=owner]')){const box=e.target.parentNode.querySelector('.sugg');if(box)setTimeout(()=>{box.hidden=true},200)}});
+
 /* ---------- contacts picker ---------- */
 const hasPicker='contacts' in navigator&&'ContactsManager' in window;
+if(!hasPicker)document.head.insertAdjacentHTML('beforeend','<style>[data-pick]{display:none!important}</style>');
 function normPhone(t){t=String(t||'').replace(/[^\d+]/g,'');if(t.startsWith('+972'))t='0'+t.slice(4);else if(t.startsWith('972'))t='0'+t.slice(3);return t}
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-pick]');if(!b)return;const f=b.closest('form');if(!f)return;
   const nameIn=f.querySelector('[name=customer],[name=owner]'),telIn=f.querySelector('[name=phone]');
