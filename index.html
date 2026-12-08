@@ -155,7 +155,7 @@ button.danger{color:var(--bad);border-color:currentColor;background:transparent}
 </div>
 
 <div class="wrap" id="app" hidden>
-  <header class="top"><h1>סורק אחריות</h1><span class="topr"><small id="conn">מתחבר…</small><small style="opacity:.5">v12</small><button type="button" id="outBtn" class="mini">יציאה</button></span></header>
+  <header class="top"><h1>סורק אחריות</h1><span class="topr"><small id="conn">מתחבר…</small><small style="opacity:.5">v13</small><button type="button" id="outBtn" class="mini">יציאה</button></span></header>
 
   <section class="scan" aria-label="סריקה">
     <div class="bars" aria-hidden="true"></div>
@@ -264,7 +264,7 @@ function listen(uid){
   rcol=fs.collection('users').doc(uid).collection('repairs');
   bizRef=fs.collection('users').doc(uid).collection('meta').doc('settings');
   ctCol=fs.collection('users').doc(uid).collection('contacts');
-  unsubs.push(ctCol.onSnapshot(s=>{contacts=[];s.docs.forEach(d=>{const l=d.data().list||[];for(const x of l)contacts.push(x)});renderCtCount()},()=>{}));
+  unsubs.push(ctCol.onSnapshot(s=>{contacts=[];s.docs.forEach(d=>{const l=d.data().list||[];for(const x of l)contacts.push(typeof x==='string'?x.split('\t'):x)});renderCtCount()},()=>{}));
   unsubs.push(bizRef.onSnapshot(d=>{biz=d.exists?String(d.data().name||''):'';if(document.activeElement!==$('bizName'))$('bizName').value=biz},()=>{}));
   $('conn').textContent='מתחבר…';
   unsubs.push(col.orderBy('created','desc').onSnapshot({includeMetadataChanges:true},s=>{
@@ -322,8 +322,8 @@ $('ctFile').addEventListener('change',async e=>{const f=e.target.files&&e.target
   let list=[];try{list=parseVcf(await f.text())}catch(err){}
   if(!list.length){toast('לא נמצאו אנשי קשר בקובץ');return}
   try{const old=await ctCol.get();for(const d of old.docs)await d.ref.delete();
-    for(let i=0;i<list.length;i+=800)await ctCol.doc('c'+(i/800)).set({list:list.slice(i,i+800).map(x=>[x[0],x[1]])});
-    toast('יובאו '+list.length+' אנשי קשר ✓')}catch(err){toast('הייבוא נכשל – נסה שוב')}});
+    for(let i=0;i<list.length;i+=800)await ctCol.doc('c'+(i/800)).set({list:list.slice(i,i+800).map(x=>x[0]+'\t'+x[1])});
+    toast('יובאו '+list.length+' אנשי קשר ✓')}catch(err){toast('הייבוא נכשל: '+(err&&(err.code||err.message)||''))}});
 $('ctClear').addEventListener('click',()=>ask('למחוק את רשימת אנשי הקשר מהאפליקציה? (בטלפון עצמו לא נמחק כלום)',async()=>{try{const old=await ctCol.get();for(const d of old.docs)await d.ref.delete();toast('נמחק')}catch(err){}},'מחק'));
 function ctSearch(q){q=q.trim().toLowerCase();if(!q)return [];const qd=q.replace(/\D/g,'');const pool=new Map();
   for(const r of rows.concat(reps)){const nm=r.customer||r.owner;if(nm)pool.set(nm+'|'+(r.phone||''),[nm,r.phone||'','לקוח קיים'])}
