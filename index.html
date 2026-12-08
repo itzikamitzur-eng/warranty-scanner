@@ -93,6 +93,7 @@ button.danger{color:var(--bad);border-color:currentColor;background:transparent}
 .carton{background:var(--warnBg);border-radius:14px;padding:12px}
 .carton .pri{width:100%}
 .camtools .snap{background:var(--yel);color:#141412;font-weight:800}
+.pickc{min-height:42px;border-style:dashed;font-weight:700;justify-self:start}
 .s-mute{background:var(--line);color:var(--mute)}
 .repbox{margin-top:14px;padding:4px 14px;border-radius:14px;background:var(--warnBg)}
 .s-ok{background:var(--okBg);color:var(--ok)}.s-warn{background:var(--warnBg);color:var(--warn)}.s-bad{background:var(--badBg);color:var(--bad)}
@@ -151,7 +152,7 @@ button.danger{color:var(--bad);border-color:currentColor;background:transparent}
 </div>
 
 <div class="wrap" id="app" hidden>
-  <header class="top"><h1>סורק אחריות</h1><span class="topr"><small id="conn">מתחבר…</small><small style="opacity:.5">v10</small><button type="button" id="outBtn" class="mini">יציאה</button></span></header>
+  <header class="top"><h1>סורק אחריות</h1><span class="topr"><small id="conn">מתחבר…</small><small style="opacity:.5">v11</small><button type="button" id="outBtn" class="mini">יציאה</button></span></header>
 
   <section class="scan" aria-label="סריקה">
     <div class="bars" aria-hidden="true"></div>
@@ -290,6 +291,17 @@ $('csvBtn').addEventListener('click',()=>{
   const blob=new Blob(['﻿'+lines.join('\r\n')],{type:'text/csv;charset=utf-8'});
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='מכירות-'+iso(today())+'.csv';document.body.appendChild(a);a.click();a.remove();
 });
+
+/* ---------- contacts picker ---------- */
+const hasPicker='contacts' in navigator&&'ContactsManager' in window;
+function normPhone(t){t=String(t||'').replace(/[^\d+]/g,'');if(t.startsWith('+972'))t='0'+t.slice(4);else if(t.startsWith('972'))t='0'+t.slice(3);return t}
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-pick]');if(!b)return;const f=b.closest('form');if(!f)return;
+  const nameIn=f.querySelector('[name=customer],[name=owner]'),telIn=f.querySelector('[name=phone]');
+  if(!hasPicker){toast('באייפון: לחץ על שדה השם ובחר "מילוי אוטומטי – איש קשר" מעל המקלדת');nameIn.focus();return}
+  try{const [c]=await navigator.contacts.select(['name','tel'],{multiple:false});if(!c)return;
+    if(c.name&&c.name[0]){nameIn.value=c.name[0];nameIn.dispatchEvent(new Event('input',{bubbles:true}))}
+    if(c.tel&&c.tel.length){const t=c.tel.find(x=>/^(\+?972|0)?5/.test(x.replace(/\D/g,'')))||c.tel[0];telIn.value=normPhone(t);telIn.dispatchEvent(new Event('input',{bubbles:true}))}
+    toast('נבחר איש קשר ✓')}catch(err){}});
 
 /* ---------- carton: many barcodes in one photo ---------- */
 
@@ -430,8 +442,8 @@ function renderBatch(){
   const b=batch,el=$('result');el.hidden=false;
   el.innerHTML='<h2 style="font-size:20px;margin:0 0 4px">📦 מכירה מרובה</h2><p class="end" style="margin:0 0 12px">ממלאים פעם אחת את פרטי הלקוח, ואז סורקים את כל הברקודים.</p>'+
   '<form class="form" id="bForm">'+
-  '<label>שם הלקוח<input name="customer" required value="'+esc(b.customer)+'"></label>'+
-  '<label>טלפון<input name="phone" type="tel" inputmode="tel" class="ltr" style="text-align:right" value="'+esc(b.phone)+'"></label>'+
+  '<button type="button" class="pickc full" data-pick>👤 בחר מאנשי הקשר</button>'+'<label>שם הלקוח<input name="customer" autocomplete="name" required value="'+esc(b.customer)+'"></label>'+
+  '<label>טלפון<input name="phone" type="tel" inputmode="tel" autocomplete="tel" class="ltr" style="text-align:right" value="'+esc(b.phone)+'"></label>'+
   '<label>תאריך מכירה<input name="saleDate" type="date" required value="'+esc(b.saleDate)+'"></label>'+
   '<label>אחריות (חודשים)<input name="months" type="number" min="0" max="240" required value="'+esc(b.months)+'"></label>'+
   '<div class="full chips" id="bPresets">'+[6,12,24,36,60].map(m=>'<button type="button" data-m="'+m+'" aria-pressed="'+(Number(b.months)===m)+'">'+(m%12?m+' חודשים':m===12?'שנה':m/12+' שנים')+'</button>').join('')+'</div>'+
@@ -517,8 +529,8 @@ function showForm(rec){
   $('result').innerHTML='<div class="lbl">ברקוד</div><div class="code">'+esc(current)+'</div><h2 style="font-size:20px;margin:14px 0 12px">'+(rec?'עריכת מכירה':'רישום מכירה')+'</h2>'+
   '<form class="form" id="saleForm">'+
   '<label class="full">שם המוצר<input name="product" required value="'+esc(r.product??(prev?prev.product:''))+'"></label>'+
-  '<label>שם הלקוח<input name="customer" required value="'+esc(r.customer||'')+'"></label>'+
-  '<label>טלפון<input name="phone" type="tel" inputmode="tel" class="ltr" style="text-align:right" value="'+esc(r.phone||'')+'"></label>'+
+  '<button type="button" class="pickc full" data-pick>👤 בחר מאנשי הקשר</button>'+'<label>שם הלקוח<input name="customer" autocomplete="name" required value="'+esc(r.customer||'')+'"></label>'+
+  '<label>טלפון<input name="phone" type="tel" inputmode="tel" autocomplete="tel" class="ltr" style="text-align:right" value="'+esc(r.phone||'')+'"></label>'+
   '<label>תאריך מכירה<input name="saleDate" type="date" required value="'+esc(r.saleDate||iso(today()))+'"></label>'+
   '<label>אחריות (חודשים)<input name="months" type="number" min="0" max="240" required value="'+esc(months)+'"></label>'+
   '<div class="full chips" id="mPresets">'+[6,12,24,36,60].map(m=>'<button type="button" data-m="'+m+'" aria-pressed="'+(Number(months)===m)+'">'+(m%12?m+' חודשים':m===12?'שנה':m/12+' שנים')+'</button>').join('')+'</div>'+
@@ -559,8 +571,8 @@ function showRepForm(rep){
   $('result').innerHTML='<div class="lbl">ברקוד</div><div class="code">'+esc(current)+'</div><h2 style="font-size:20px;margin:14px 0 12px">'+(rep?'עריכת תיקון':'🔧 קבלה לתיקון')+'</h2>'+
   (sale?'<p class="end" style="margin:0 0 12px">'+esc(sale.product||'')+' · נמכר ל'+esc(sale.customer||'—')+' · <span class="status s-'+status(sale).k+'">'+esc(status(sale).t)+'</span></p>':'<p class="note" style="margin:0 0 12px">המוצר לא רשום כנמכר – אפשר עדיין לרשום תיקון.</p>')+
   '<form class="form" id="repForm">'+
-  '<label>של מי התיקון<input name="owner" required value="'+esc(p.owner??(sale?sale.customer:''))+'"></label>'+
-  '<label>טלפון<input name="phone" type="tel" inputmode="tel" class="ltr" style="text-align:right" value="'+esc(p.phone??(sale?sale.phone||'':''))+'"></label>'+
+  '<button type="button" class="pickc full" data-pick>👤 בחר מאנשי הקשר</button>'+'<label>של מי התיקון<input name="owner" autocomplete="name" required value="'+esc(p.owner??(sale?sale.customer:''))+'"></label>'+
+  '<label>טלפון<input name="phone" type="tel" inputmode="tel" autocomplete="tel" class="ltr" style="text-align:right" value="'+esc(p.phone??(sale?sale.phone||'':''))+'"></label>'+
   '<label>תאריך קבלה<input name="dateIn" type="date" required value="'+esc(p.dateIn||iso(today()))+'"></label>'+
   '<label>סטטוס<select name="status">'+RST.map(s=>'<option value="'+s[0]+'"'+((p.status||'open')===s[0]?' selected':'')+'>'+s[1]+'</option>').join('')+'</select></label>'+
   (prevReps?'<p class="full note" style="margin:0">⚠️ המוצר הזה כבר היה בתיקון '+prevReps+(prevReps===1?' פעם':' פעמים')+' בעבר</p>':'')+
