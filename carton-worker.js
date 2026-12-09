@@ -23,13 +23,56 @@ function decode1(L,W,H,x1,y1,x2,y2,rot,fx,fy){
   if(rot){const r=new Uint8ClampedArray(w*h);for(let y=0;y<h;y++)for(let x=0;x<w;x++)r[x*h+(h-1-y)]=t[y*w+x];t=r;const q=w;w=h;h=q}
   const rd=new ZXing.MultiFormatReader();rd.setHints(new Map([[ZXing.DecodeHintType.TRY_HARDER,true]]));
   for(const B of [ZXing.HybridBinarizer,ZXing.GlobalHistogramBinarizer]){try{return rd.decode(new ZXing.BinaryBitmap(new B(new ZXing.RGBLuminanceSource(t,w,h)))).getText()}catch(e){}}return null}
+// analysis-by-synthesis Code128: match blurred ideal symbol templates against a 1D profile (handles blur, faded thin bars, low resolution)
+const C128T=new Map();
+function c128Synth(p){
+  const P=ZXing.Code128Reader.CODE_PATTERNS,n=p.length;if(n<40)return null;
+  const srt=Array.from(p).sort((a,b)=>a-b),lo=srt[(n*0.03)|0],hi=srt[(n*0.97)|0];if(hi-lo<30)return null;
+  const d=Float32Array.from(p,v=>Math.min(1,Math.max(0,(hi-v)/(hi-lo))));
+  let x0=-1,xe=-1;for(let i=0;i<n;i++)if(d[i]>0.5){x0=i;break}for(let i=n-1;i>=0;i--)if(d[i]>0.5){xe=i+1;break}if(x0<0||xe-x0<30)return null;
+  const erf=x=>{const t=1/(1+0.3275911*Math.abs(x)),y=1-(((((1.061405429*t-1.453152027)*t)+1.421413741)*t-0.284496736)*t+0.254829592)*t*Math.exp(-x*x);return x>=0?y:-y};
+  const at=x=>{if(x<=0)return d[0];if(x>=n-1)return d[n-1];const q=x|0,r=x-q;return d[q]*(1-r)+d[q+1]*r};
+  const tmpl=(pat,mw,s,N)=>{const A=new Float32Array(N);let m=0;for(let i=0;i<N;i++){const x=i+0.5;let v=0,pos=0;for(let k=0;k<pat.length;k+=2){const a=pos*mw,b=(pos+pat[k])*mw;v+=0.5*(erf((b-x)/(s*1.4142))-erf((a-x)/(s*1.4142)));pos+=pat[k]+(pat[k+1]||0)}A[i]=v;m+=v}
+    m/=N;let q=0;for(let i=0;i<N;i++){A[i]-=m;q+=A[i]*A[i]}q=Math.sqrt(q)+1e-9;for(let i=0;i<N;i++)A[i]/=q;return A};
+  let best=null;
+  for(const S of [6,10,7,8,9,11,12,5,4,13,14]){const tot=11*S+13,mw0=(xe-x0)/tot;if(mw0<0.9)continue;
+    for(const sg of [0.45,0.7]){const s=sg*mw0,mfs=[0.97,1,1.03],T=mfs.map(mf=>{const mw=Math.round(mw0*mf*50)/50,N=Math.round(11*mw),key=mw+'|'+sg+'|';return {mf:mw/mw0,N,t:c=>{const k=key+c;let v=C128T.get(k);if(!v){v=tmpl(P[c],mw,sg*mw,N);C128T.set(k,v)}return v}}});
+      const look=(pos,c0,c1)=>{let bc=-1,bv=-2,bsh=0,bmw=mw0;
+        for(const sh of [-0.4,-0.2,0,0.2,0.4])for(const {mf,N,t} of T){const st=pos+sh*mw0,B=new Float32Array(N);let m=0;for(let i=0;i<N;i++){B[i]=at(st+i+0.5);m+=B[i]}m/=N;let q=0;for(let i=0;i<N;i++){B[i]-=m;q+=B[i]*B[i]}q=Math.sqrt(q)+1e-9;
+          for(let c=c0;c<c1;c++){const A=t(c);let r=0;for(let i=0;i<N;i++)r+=A[i]*B[i];r/=q;if(r>bv){bv=r;bc=c;bsh=sh;bmw=mw0*mf}}}
+        return {bc,bv,next:pos+bsh*mw0+11*bmw}};
+      let pos=x0,codes=[],score=0,minv=1,chkPos=0,chkV=0;
+      let bad=false;for(let k=0;k<S;k++){if(k===S-1)chkPos=pos;const r=look(pos,k===0?103:0,k===0?106:103);if(r.bv<(k===0?0.8:0.6)){bad=true;break}codes.push(r.bc);score+=r.bv;if(k<S-1)minv=Math.min(minv,r.bv);else chkV=r.bv;pos=r.next}
+      const N=Math.round(13*mw0),A=tmpl(P[106],mw0,s,N),B=new Float32Array(N);let m=0;for(let i=0;i<N;i++){B[i]=at(pos+i+0.5);m+=B[i]}m/=N;let q=0,sr=0;for(let i=0;i<N;i++){B[i]-=m;q+=B[i]*B[i]}q=Math.sqrt(q)+1e-9;for(let i=0;i<N;i++)sr+=A[i]*B[i]/q;
+      if(bad)continue;let sum=codes[0];for(let k=1;k<S-1;k++)sum+=codes[k]*k;
+      if(sum%103!==codes[S-1]&&minv>0.85&&sr>0.8){const e=look(chkPos,sum%103,sum%103+1);if(e.bv>0.8&&e.bv>chkV-0.1){codes[S-1]=sum%103;score+=e.bv-chkV}}
+      if(sum%103===codes[S-1]&&sr>0.6){const sc=(score+sr)/(S+1);if(!best||sc>best.sc)best={sc,codes:codes.slice(),S}}}
+    if(best&&best.sc>0.9)break}
+  if(!best||best.sc<0.85)return null;
+  let set=best.codes[0]===105?'C':best.codes[0]===104?'B':'A',out='';
+  for(const c of best.codes.slice(1,-1)){if(set==='C'){if(c<100)out+=String(c).padStart(2,'0');else if(c===100)set='B';else if(c===101)set='A'}
+    else{if(c===99)set='C';else if(c===100&&set==='A')set='B';else if(c===101&&set==='B')set='A';else if(c<96)out+=String.fromCharCode(set==='B'?c+32:(c<64?c+32:c-64))}}
+  return out||null}
+function decodeSynth(L,W,H,x1,y1,x2,y2,rot,fx){
+  const a=rot?(y2-y1):(x2-x1),c=rot?(x2-x1):(y2-y1),pa=a*fx;
+  const A1=Math.max(0,((rot?y1:x1)-pa)|0),A2=Math.min(rot?H:W,((rot?y2:x2)+pa)|0),C1=(rot?x1:y1)|0,n=A2-A1;if(n<40||c<6)return null;
+  const at=(i,j)=>rot?L[(A1+i)*W+C1+j]:L[(C1+j)*W+A1+i];
+  for(const [b1,b2] of [[0.2,0.8],[0.05,0.5],[0.5,0.95]]){const j1=Math.floor(c*b1),j2=Math.max(j1+2,Math.ceil(c*b2)),col=new Array(j2-j1),p=new Float32Array(n);
+    for(let i=0;i<n;i++){for(let j=j1;j<j2;j++)col[j-j1]=at(i,j);col.sort((u,v)=>u-v);p[i]=col[col.length>>1]}
+    let r=c128Synth(p);if(r)return r;r=c128Synth(p.slice().reverse());if(r)return r}
+  return null}
 function cartonScan(L,W,H,onCode,onProgress){
   const found=new Set(),jobs=[],seen=[];
   const iou=(a,b)=>{const x1=Math.max(a[0],b[0]),y1=Math.max(a[1],b[1]),x2=Math.min(a[2],b[2]),y2=Math.min(a[3],b[3]);const i=Math.max(0,x2-x1)*Math.max(0,y2-y1);return i/((a[2]-a[0])*(a[3]-a[1])+(b[2]-b[0])*(b[3]-b[1])-i)};
-  for(const t of [1000,650,1500])for(const v of [false,true])for(const b of findBoxes(L,W,H,v,t)){if(seen.some(o=>o[1]===v&&iou(o[0],b)>0.5))continue;seen.push([b,v]);jobs.push([b,v])}
+  const add=(b,v)=>{if(seen.some(o=>o[1]===v&&iou(o[0],b)>0.8))return;seen.push([b,v]);jobs.push([b,v])};
+  for(const t of [1000,650,1500])for(const v of [false,true]){const bs=findBoxes(L,W,H,v,t);bs.forEach(b=>add(b,v));
+    // a barcode split in two by a gap/scratch: also try the joined box
+    for(const a of bs)for(const b of bs){if(a===b)continue;const A=v?[a[1],a[3],a[0],a[2]]:[a[0],a[2],a[1],a[3]],B=v?[b[1],b[3],b[0],b[2]]:[b[0],b[2],b[1],b[3]];
+      const ov=Math.min(A[3],B[3])-Math.max(A[2],B[2]),gap=B[0]-A[1];if(gap>=0&&gap<(A[1]-A[0]+B[1]-B[0])*0.15&&ov>0.6*Math.min(A[3]-A[2],B[3]-B[2]))add([Math.min(a[0],b[0]),Math.min(a[1],b[1]),Math.max(a[2],b[2]),Math.max(a[3],b[3])],v)}}
   const hit=c=>{if(c&&!found.has(c)){found.add(c);onCode(c)}return !!c};
   jobs.forEach(([b,v],i)=>{
     let ok=false;for(const [fx,fy] of [[0.05,0.15],[0,0.1],[-0.02,0.1],[-0.04,0.1],[0.02,0.3],[-0.06,0.1],[0.1,0.2],[0.15,0.5]]){if(hit(decode1(L,W,H,b[0],b[1],b[2],b[3],v,fx,fy))){ok=true;break}}
+    if(!ok)for(const fx of [0.04])if(hit(decodeSynth(L,W,H,b[0],b[1],b[2],b[3],v,fx))){ok=true;break}
     // merged region (several labels stuck together): sweep thin strips across it
     const long=v?b[3]-b[1]:b[2]-b[0],short=v?b[2]-b[0]:b[3]-b[1];
     if(short>long*0.35){const th=long*0.22,step=long*0.07;for(let o=0;o+th<=short+step;o+=step){const bb=v?[b[0]+o,b[1],b[0]+o+th,b[3]]:[b[0],b[1]+o,b[2],b[1]+o+th];hit(decode1(L,W,H,bb[0],bb[1],bb[2],bb[3],v,0.05,0))}}
