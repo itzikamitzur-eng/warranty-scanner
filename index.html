@@ -155,7 +155,7 @@ button.danger{color:var(--bad);border-color:currentColor;background:transparent}
 </div>
 
 <div class="wrap" id="app" hidden>
-  <header class="top"><h1>סורק אחריות</h1><span class="topr"><small id="conn">מתחבר…</small><small style="opacity:.5">v14</small><button type="button" id="outBtn" class="mini">יציאה</button></span></header>
+  <header class="top"><h1>סורק אחריות</h1><span class="topr"><small id="conn">מתחבר…</small><small style="opacity:.5">v15</small><button type="button" id="outBtn" class="mini">יציאה</button></span></header>
 
   <section class="scan" aria-label="סריקה">
     <div class="bars" aria-hidden="true"></div>
@@ -180,7 +180,8 @@ button.danger{color:var(--bad);border-color:currentColor;background:transparent}
     <div class="stats" id="stats"></div>
     <input id="q" type="search" placeholder="חיפוש לפי לקוח, מוצר, טלפון או ברקוד" aria-label="חיפוש">
     <div class="chips" id="filters" style="margin-top:10px"></div>
-    <div class="list" id="list" style="margin-top:8px"><p class="empty">טוען…</p></div>
+    <button type="button" id="listTog" class="big" style="width:100%;margin-top:10px">📋 הצג את כל המכירות</button>
+    <div class="list" id="list" style="margin-top:8px" hidden><p class="empty">טוען…</p></div>
     <label class="bizl">שם העסק (יופיע בתעודת האחריות בווטסאפ)<input id="bizName" autocomplete="organization" placeholder="למשל: שם החנות שלך"></label>
     <div class="bizl"><span>אנשי קשר לחיפוש מהיר <span class="end" id="ctCount"></span></span>
       <div class="row" style="margin:0"><button type="button" id="ctImport">📇 ייבוא אנשי קשר</button><button type="button" id="ctClear" class="danger" hidden>מחק רשימה</button></div>
@@ -223,7 +224,7 @@ function status(r){const e=parse(endOf(r));if(!e)return{k:'bad',t:'לא ידוע
   if(d<0)return{k:'bad',t:'פג תוקף',d};if(d<=30)return{k:'warn',t:d===0?'נגמרת היום':'נגמרת בעוד '+d+' ימים',d};return{k:'ok',t:'בתוקף',d}}
 const toast=m=>{const t=$('toast');t.textContent=m;t.classList.add('on');clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.remove('on'),2200)};
 
-let col=null,rcol=null,rows=[],reps=[],current=null,editing=null,filter='all';
+let col=null,rcol=null,rows=[],reps=[],current=null,editing=null,filter='all',listOpen=false;
 const RST=[['open','בתיקון','warn'],['fixed','תוקן – ממתין לאיסוף','ok'],['returned','הוחזר ללקוח','mute']];
 const rst=k=>RST.find(x=>x[0]===k)||RST[0];
 const FAULTS=['לא נדלק','אין סאונד','רעש / זמזום','נשרף','שבר פיזי','בעיית חיבור','מתחמם','נכבה לבד'];
@@ -659,6 +660,7 @@ function renderList(){
   const q=$('q').value.trim().toLowerCase();
   let list=st.filter(x=>filter==='all'||x.s.k===filter).filter(x=>!q||[x.r.customer,x.r.product,x.r.phone,x.r.code,x.r.notes].some(v=>String(v||'').toLowerCase().includes(q)));
   if(filter!=='all')list.sort((a,b)=>a.s.d-b.s.d);
+  const show=listOpen||!!q||filter!=='all';$('list').hidden=!show;$('listTog').textContent=show?'▲ הסתר את הרשימה':'📋 הצג את כל המכירות ('+rows.length+')';
   $('list').innerHTML=list.length?list.map(({r,s})=>'<button class="item" data-code="'+esc(r.code)+'"><span><span class="t">'+esc(r.customer||'—')+'</span> · '+esc(r.product||'')+'<span class="s" style="display:block"><span class="ltr">'+esc(r.code)+'</span> · נמכר <span class="ltr">'+heb(r.saleDate)+'</span></span></span><span class="r"><span class="status s-'+s.k+'">'+esc(s.k==='ok'?'עד '+heb(endOf(r)):s.t)+'</span></span></button>').join('')
     :'<p class="empty">'+(rows.length?'אין תוצאות לחיפוש הזה.':'עוד אין מכירות. סרוק ברקוד כדי לרשום את הראשונה.')+'</p>';
 }
@@ -668,6 +670,7 @@ function renderReps(){
     :'<p class="empty">אין מוצרים בתיקון כרגע.</p>';
 }
 $('repList').addEventListener('click',e=>{const b=e.target.closest('.item');if(b)showCode(b.dataset.code)});
+$('listTog').addEventListener('click',()=>{const show=!$('list').hidden;if(show){listOpen=false;filter='all';$('q').value=''}else listOpen=true;renderList()});
 $('q').addEventListener('input',renderList);
 $('bizName').addEventListener('change',async e=>{biz=e.target.value.trim();if(bizRef){try{await bizRef.set({name:biz});toast('שם העסק נשמר ✓')}catch(err){toast('השמירה נכשלה')}}});
 $('filters').addEventListener('click',e=>{const b=e.target.closest('button');if(b){filter=b.dataset.f;renderList()}});
