@@ -155,7 +155,7 @@ button.danger{color:var(--bad);border-color:currentColor;background:transparent}
 </div>
 
 <div class="wrap" id="app" hidden>
-  <header class="top"><h1>סורק אחריות</h1><span class="topr"><small id="conn">מתחבר…</small><small style="opacity:.5">v15</small><button type="button" id="outBtn" class="mini">יציאה</button></span></header>
+  <header class="top"><h1>סורק אחריות</h1><span class="topr"><small id="conn">מתחבר…</small><small style="opacity:.5">v16</small><button type="button" id="outBtn" class="mini">יציאה</button></span></header>
 
   <section class="scan" aria-label="סריקה">
     <div class="bars" aria-hidden="true"></div>
@@ -175,14 +175,27 @@ button.danger{color:var(--bad);border-color:currentColor;background:transparent}
     <div class="list" id="repList" style="margin-top:8px"><p class="empty">טוען…</p></div>
   </section>
 
+  <section class="panel" id="repoPanel">
+    <h2 style="font-size:22px">📊 דוח תקלות לפי דגם</h2>
+    <button type="button" id="repoTog" style="width:100%;margin-top:10px">📊 הצג את דוח התקלות</button>
+    <div id="repo" style="margin-top:10px" hidden></div>
+  </section>
+
   <section class="panel" id="listPanel">
-    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><h2 style="font-size:22px">כל המכירות</h2><button type="button" id="csvBtn" class="mini">⬇️ ייצוא לאקסל</button></div>
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><h2 style="font-size:22px">כל המכירות</h2><span class="row" style="margin:0"><button type="button" id="xlsBtn" class="mini">⬇️ גיבוי לאקסל</button><button type="button" id="impBtn" class="mini">⬆️ ייבוא מאקסל</button></span></div>
+    <input type="file" id="impFile" accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" class="vh">
     <div class="stats" id="stats"></div>
     <input id="q" type="search" placeholder="חיפוש לפי לקוח, מוצר, טלפון או ברקוד" aria-label="חיפוש">
     <div class="chips" id="filters" style="margin-top:10px"></div>
     <button type="button" id="listTog" class="big" style="width:100%;margin-top:10px">📋 הצג את כל המכירות</button>
     <div class="list" id="list" style="margin-top:8px" hidden><p class="empty">טוען…</p></div>
     <label class="bizl">שם העסק (יופיע בתעודת האחריות בווטסאפ)<input id="bizName" autocomplete="organization" placeholder="למשל: שם החנות שלך"></label>
+    <details class="bizl" id="modelsBox"><summary style="cursor:pointer">📦 דגמים ואחריות קבועה <span class="end" id="mCount"></span></summary>
+      <p class="end" style="margin:4px 0">כשכותבים או בוחרים דגם ברישום מכירה, תקופת האחריות שלו נכנסת לבד.</p>
+      <div id="mList"></div>
+      <form id="mAdd" class="row" style="margin:8px 0 0;flex-wrap:nowrap"><input name="mname" placeholder="שם הדגם" required autocomplete="off" style="flex:2"><input name="mmonths" type="number" min="0" max="240" value="12" required aria-label="חודשי אחריות" style="flex:1"><button type="submit" style="flex:none">הוסף</button></form>
+      <button type="button" id="mSeed" class="mini" style="margin-top:8px">הוסף את כל הדגמים מהמכירות הקיימות</button>
+    </details>
     <div class="bizl"><span>אנשי קשר לחיפוש מהיר <span class="end" id="ctCount"></span></span>
       <div class="row" style="margin:0"><button type="button" id="ctImport">📇 ייבוא אנשי קשר</button><button type="button" id="ctClear" class="danger" hidden>מחק רשימה</button></div>
       <details class="end"><summary>איך מוציאים קובץ אנשי קשר מהטלפון?</summary>
@@ -195,6 +208,7 @@ button.danger{color:var(--bad);border-color:currentColor;background:transparent}
 
 <div class="ov" id="ov"><div class="dlg" role="dialog" aria-modal="true"><p id="dlgText" style="margin-top:0;font-weight:500"></p><div class="row"><button class="danger" id="dlgYes">מחק</button><button id="dlgNo">ביטול</button></div></div></div>
 <div class="toast" id="toast" role="status"></div>
+<datalist id="modelList"></datalist>
 <input type="file" id="cartonIn" accept="image/*" class="vh">
 <div class="ov" id="cartonOv"><div class="dlg" role="dialog" aria-modal="true"><h3 style="margin:0 0 8px;font-size:20px">📸 מחפש ברקודים בתמונה…</h3><p style="margin:0;font:800 40px Rubik,sans-serif" id="cartonCnt">0</p><p class="end" id="cartonMsg" style="margin:4px 0 12px">ברקודים נמצאו</p><div style="height:8px;background:var(--line);border-radius:4px;overflow:hidden"><div id="cartonBar" style="height:100%;width:0;background:var(--yel);transition:width .2s"></div></div><div class="row"><button class="pri" id="cartonStop">סיום</button></div></div></div>
 <div class="scanov" id="scanOv" hidden>
@@ -214,6 +228,7 @@ window.addEventListener('unhandledrejection',e=>{const h=document.getElementById
 const $=id=>document.getElementById(id);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pad=n=>String(n).padStart(2,'0');
+const bIn=n=>(/^[A-Za-z0-9]/.test(n)?'ב-':'ב')+n;
 const iso=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
 const parse=s=>{const[y,m,d]=String(s||'').split('-').map(Number);return y?new Date(y,m-1,d):null};
 const heb=s=>{const d=parse(s);return d?pad(d.getDate())+'/'+pad(d.getMonth()+1)+'/'+d.getFullYear():'—'};
@@ -225,13 +240,20 @@ function status(r){const e=parse(endOf(r));if(!e)return{k:'bad',t:'לא ידוע
 const toast=m=>{const t=$('toast');t.textContent=m;t.classList.add('on');clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.remove('on'),2200)};
 
 let col=null,rcol=null,rows=[],reps=[],current=null,editing=null,filter='all',listOpen=false;
-const RST=[['open','בתיקון','warn'],['fixed','תוקן – ממתין לאיסוף','ok'],['returned','הוחזר ללקוח','mute']];
+const RST=[['open','בתיקון','warn'],['supplier','נשלח לספק','warn'],['fixed','תוקן – ממתין לאיסוף','ok'],['replaced','הוחלף – ממתין לאיסוף','ok'],['declined','לא באחריות – ממתין ללקוח','bad'],['returned','הוחזר ללקוח','mute']];
+const ACTIVE=['open','supplier'];
+const repNo=p=>String(p.created||'').slice(-6)||'—';
+function intakeMsg(p){return 'שלום '+(p.owner||'')+',\nקיבלנו את המוצר שלך לתיקון'+(biz?' '+bIn(biz):'')+'.\n\n*אישור קבלה לתיקון*\nמספר תיקון: '+repNo(p)+(p.product?'\nמוצר: '+p.product:'')+'\nמספר סידורי: '+p.code+'\nתאריך קבלה: '+heb(p.dateIn)+(p.issue?'\nתקלה: '+p.issue:'')+'\nבאחריות: '+(p.inWarranty===true?'כן':p.inWarranty===false?'לא':'לבדיקה')+'\n\nנעדכן אותך כשהמוצר יהיה מוכן.'+(biz?'\n'+biz:'')}
+const WAL={supplier:'💬 עדכן את הלקוח שנשלח לספק',fixed:'💬 שלח ללקוח שהמוצר מוכן',replaced:'💬 שלח ללקוח שהמוצר החדש מוכן',declined:'💬 עדכן את הלקוח שזה לא באחריות'};
+function statusMsg(p){const pr=p.product?' ('+p.product+')':'',h='שלום '+(p.owner||'')+', ';
+  const t={supplier:h+'המוצר שלך'+pr+' נשלח לבדיקה אצל הספק. נעדכן אותך כשיחזור.',fixed:h+'המוצר שלך'+pr+' תוקן ומוכן לאיסוף. תודה!',replaced:h+'המוצר שלך'+pr+' הוחלף במוצר חדש, והוא מוכן לאיסוף. תודה!',declined:h+'בדקנו את המוצר שלך'+pr+'. התקלה לא מכוסה באחריות. נשמח לדבר איתך על ההמשך.'}[p.status];
+  return t?t+(biz?'\n'+biz:''):''}
 const rst=k=>RST.find(x=>x[0]===k)||RST[0];
 const FAULTS=['לא נדלק','אין סאונד','רעש / זמזום','נשרף','שבר פיזי','בעיית חיבור','מתחמם','נכבה לבד'];
 let biz='',bizRef=null;
 function warrantyMsg(list){
   const r0=list[0]||{};
-  let m='שלום '+(r0.customer||'')+',\nתודה שקנית '+(biz?'ב'+biz:'אצלנו')+'! 🙏\n\n*תעודת אחריות*\n';
+  let m='שלום '+(r0.customer||'')+',\nתודה שקנית '+(biz?bIn(biz):'אצלנו')+'! 🙏\n\n*תעודת אחריות*\n';
   m+=list.map(r=>'\n• מוצר: '+(r.product||'—')+'\n  מספר סידורי: '+r.code+'\n  תאריך רכישה: '+heb(r.saleDate)+'\n  אחריות: '+r.months+' חודשים – עד '+heb(endOf(r))).join('\n');
   return m+'\n\nלשירות ותיקונים יש לשמור הודעה זו.'+(biz?'\n'+biz:'');
 }
@@ -255,7 +277,7 @@ function initApp(){
   fs.enablePersistence({synchronizeTabs:true}).catch(()=>{});
   auth.getRedirectResult().catch(e=>{$('lmsg').textContent=authMsg(e)});
   auth.onAuthStateChanged(u=>{
-    unsubs.forEach(f=>f());unsubs=[];rows=[];reps=[];
+    unsubs.forEach(f=>f());unsubs=[];rows=[];reps=[];models=[];
     if(!u){$('app').hidden=true;$('login').hidden=false;return}
     $('login').hidden=true;$('app').hidden=false;listen(u.uid);
   });
@@ -264,6 +286,8 @@ function listen(uid){
   col=fs.collection('users').doc(uid).collection('sales');
   rcol=fs.collection('users').doc(uid).collection('repairs');
   bizRef=fs.collection('users').doc(uid).collection('meta').doc('settings');
+  modelsRef=fs.collection('users').doc(uid).collection('meta').doc('models');
+  unsubs.push(modelsRef.onSnapshot(d=>{models=(d.exists?(d.data().list||[]):[]).map(x=>({name:String(x.name||'').trim(),months:Number(x.months)||0})).filter(x=>x.name);sortModels();renderModels()},()=>{}));
   ctCol=fs.collection('users').doc(uid).collection('contacts');
   unsubs.push(ctCol.onSnapshot(s=>{contacts=[];s.docs.forEach(d=>{const l=d.data().list||[];for(const x of l)contacts.push(typeof x==='string'?x.split('\t'):x)});renderCtCount()},()=>{}));
   unsubs.push(bizRef.onSnapshot(d=>{biz=d.exists?String(d.data().name||''):'';if(document.activeElement!==$('bizName'))$('bizName').value=biz},()=>{}));
@@ -296,14 +320,187 @@ async function save(rec,id,kind){
 }
 async function remove(id,kind){const p=(kind==='rep'?rcol:col).doc(id).delete();await Promise.race([p,new Promise(r=>setTimeout(r,1500))])}
 
-/* ---------- CSV export ---------- */
-$('csvBtn').addEventListener('click',()=>{
-  const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
-  const head=['ברקוד','מוצר','לקוח','טלפון','תאריך מכירה','חודשי אחריות','סוף אחריות','מצב','תיקונים','הערות'];
-  const lines=[head.map(q).join(',')].concat(rows.map(r=>[r.code,r.product,r.customer,r.phone,heb(r.saleDate),r.months,heb(endOf(r)),status(r).t,reps.filter(p=>p.code===r.code).length,r.notes].map(q).join(',')));
-  const blob=new Blob(['﻿'+lines.join('\r\n')],{type:'text/csv;charset=utf-8'});
-  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='מכירות-'+iso(today())+'.csv';document.body.appendChild(a);a.click();a.remove();
-});
+/* ---------- models: fixed list of models with their default warranty ---------- */
+let models=[],modelsRef=null;
+const normKey=s=>String(s||'').trim().replace(/\s+/g,' ').toLowerCase();
+const findModel=v=>{const k=normKey(v);return k?models.find(m=>normKey(m.name)===k)||null:null};
+function saveModels(){if(!modelsRef)return Promise.resolve();
+  return Promise.race([modelsRef.set({list:models.map(m=>({name:m.name,months:m.months}))}),new Promise(r=>setTimeout(r,1500))]).catch(()=>toast('השמירה נכשלה'))}
+function sortModels(){models.sort((a,b)=>a.name.localeCompare(b.name,'he'))}
+function renderModels(){
+  $('mCount').textContent='('+models.length+')';
+  $('mList').innerHTML=models.length?models.map((m,i)=>'<div class="bitem"><span style="flex:1;font-weight:700;overflow-wrap:anywhere">'+esc(m.name)+'</span><input type="number" min="0" max="240" data-mi="'+i+'" value="'+esc(m.months)+'" aria-label="חודשי אחריות ל'+esc(m.name)+'" style="flex:none;width:80px"><span class="end" style="flex:none">חודשים</span><button type="button" class="danger" data-mrm="'+i+'" aria-label="מחק דגם">✕</button></div>').join('')
+    :'<p class="end" style="margin:6px 0">עוד אין דגמים ברשימה.</p>';
+  updateModelList()}
+function updateModelList(){const seen=new Set(),names=[];
+  for(const n of models.map(m=>m.name).concat(rows.map(r=>String(r.product||'').trim()))){const k=normKey(n);if(k&&!seen.has(k)){seen.add(k);names.push(n)}}
+  $('modelList').innerHTML=names.map(n=>'<option value="'+esc(n)+'">').join('')}
+$('mAdd').addEventListener('submit',e=>{e.preventDefault();const f=e.target,name=f.mname.value.trim().replace(/\s+/g,' '),months=Math.max(0,Math.min(240,Number(f.mmonths.value)||0));if(!name)return;
+  const m=findModel(name);if(m)m.months=months;else models.push({name,months});sortModels();renderModels();saveModels();toast((m?'עודכן: ':'נוסף: ')+name);f.mname.value='';f.mname.focus()});
+$('mList').addEventListener('change',e=>{const i=e.target.dataset.mi;if(i==null||!models[i])return;models[i].months=Math.max(0,Math.min(240,Number(e.target.value)||0));saveModels();toast('נשמר ✓')});
+$('mList').addEventListener('click',e=>{const b=e.target.closest('[data-mrm]');if(!b)return;const m=models[b.dataset.mrm];if(!m)return;
+  ask('למחוק את הדגם "'+m.name+'" מהרשימה? המכירות עצמן לא ישתנו.',()=>{models.splice(models.indexOf(m),1);renderModels();saveModels()},'מחק')});
+$('mSeed').addEventListener('click',()=>{const g=new Map();
+  for(const r of rows){const name=String(r.product||'').trim().replace(/\s+/g,' ');if(!name||findModel(name))continue;const k=normKey(name);if(!g.has(k))g.set(k,{name,c:new Map()});const x=g.get(k),mo=Number(r.months)||0;x.c.set(mo,(x.c.get(mo)||0)+1)}
+  if(!g.size){toast('כל הדגמים מהמכירות כבר ברשימה');return}
+  for(const x of g.values()){const months=[...x.c].sort((a,b)=>b[1]-a[1])[0][0];models.push({name:x.name,months})}
+  sortModels();renderModels();saveModels();toast('נוספו '+g.size+' דגמים ✓ – בדוק את חודשי האחריות')});
+
+/* ---------- xlsx: write and read Excel files without outside libraries ---------- */
+const CRC=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
+const crc32=u=>{let c=0xFFFFFFFF;for(let i=0;i<u.length;i++)c=CRC[(c^u[i])&255]^(c>>>8);return (c^0xFFFFFFFF)>>>0};
+function zipStore(files){/* files: [[name, string]] -> Uint8Array (stored, no compression) */
+  const te=new TextEncoder(),d=new Date(),dd=((d.getFullYear()-1980)<<9)|((d.getMonth()+1)<<5)|d.getDate(),parts=[],cen=[];let off=0;
+  for(const [name,text] of files){const nb=te.encode(name),db=te.encode(text),crc=crc32(db),h=new DataView(new ArrayBuffer(30)),c=new DataView(new ArrayBuffer(46));
+    h.setUint32(0,0x04034b50,true);h.setUint16(4,20,true);h.setUint16(6,0x0800,true);h.setUint16(8,0,true);h.setUint16(10,0,true);h.setUint16(12,dd,true);
+    h.setUint32(14,crc,true);h.setUint32(18,db.length,true);h.setUint32(22,db.length,true);h.setUint16(26,nb.length,true);h.setUint16(28,0,true);
+    c.setUint32(0,0x02014b50,true);c.setUint16(4,20,true);c.setUint16(6,20,true);c.setUint16(8,0x0800,true);c.setUint16(10,0,true);c.setUint16(12,0,true);c.setUint16(14,dd,true);
+    c.setUint32(16,crc,true);c.setUint32(20,db.length,true);c.setUint32(24,db.length,true);c.setUint16(28,nb.length,true);c.setUint32(42,off,true);
+    parts.push(new Uint8Array(h.buffer),nb,db);cen.push(new Uint8Array(c.buffer),nb);off+=30+nb.length+db.length}
+  const cs=cen.reduce((a,x)=>a+x.length,0),e=new DataView(new ArrayBuffer(22));
+  e.setUint32(0,0x06054b50,true);e.setUint16(8,files.length,true);e.setUint16(10,files.length,true);e.setUint32(12,cs,true);e.setUint32(16,off,true);
+  const all=parts.concat(cen,[new Uint8Array(e.buffer)]),out=new Uint8Array(all.reduce((a,x)=>a+x.length,0));let p=0;for(const x of all){out.set(x,p);p+=x.length}return out}
+const xe=v=>esc(String(v).replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g,''));
+const colName=i=>{let s='';i++;while(i){const m=(i-1)%26;s=String.fromCharCode(65+m)+s;i=(i-m-1)/26}return s};
+const dCell=s=>{const d=parse(s);return d?{d}:''};
+function xlsxBlob(sheets){/* sheets: [{name, rows:[[cell]]}]; cell: string | number | {d:Date}; first row is the header */
+  const ns='http://schemas.openxmlformats.org/spreadsheetml/2006/main',rn='http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+  const sheetXml=rows=>{let x='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="'+ns+'"><sheetViews><sheetView workbookViewId="0" rightToLeft="1"/></sheetViews><cols><col min="1" max="16" width="18" customWidth="1"/></cols><sheetData>';
+    rows.forEach((r,ri)=>{x+='<row r="'+(ri+1)+'">';r.forEach((v,ci)=>{if(v==null||v==='')return;const ref=colName(ci)+(ri+1);
+      if(typeof v==='number'&&isFinite(v))x+='<c r="'+ref+'"><v>'+v+'</v></c>';
+      else if(v&&v.d instanceof Date)x+='<c r="'+ref+'" s="1"><v>'+Math.round((Date.UTC(v.d.getFullYear(),v.d.getMonth(),v.d.getDate())-Date.UTC(1899,11,30))/864e5)+'</v></c>';
+      else x+='<c r="'+ref+'" t="inlineStr"'+(ri===0?' s="2"':'')+'><is><t xml:space="preserve">'+xe(v)+'</t></is></c>'});x+='</row>'});
+    return x+'</sheetData></worksheet>'};
+  const files=[['[Content_Types].xml','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'+sheets.map((s,i)=>'<Override PartName="/xl/worksheets/sheet'+(i+1)+'.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>').join('')+'</Types>'],
+    ['_rels/.rels','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'],
+    ['xl/workbook.xml','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="'+ns+'" xmlns:r="'+rn+'"><sheets>'+sheets.map((s,i)=>'<sheet name="'+xe(String(s.name).replace(/[\[\]:*?\/\\]/g,' ').slice(0,31))+'" sheetId="'+(i+1)+'" r:id="rId'+(i+1)+'"/>').join('')+'</sheets></workbook>'],
+    ['xl/_rels/workbook.xml.rels','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'+sheets.map((s,i)=>'<Relationship Id="rId'+(i+1)+'" Type="'+rn+'/worksheet" Target="worksheets/sheet'+(i+1)+'.xml"/>').join('')+'<Relationship Id="rId'+(sheets.length+1)+'" Type="'+rn+'/styles" Target="styles.xml"/></Relationships>'],
+    ['xl/styles.xml','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="'+ns+'"><fonts count="2"><font><sz val="11"/><name val="Arial"/></font><font><b/><sz val="11"/><name val="Arial"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="14" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>']]
+    .concat(sheets.map((s,i)=>['xl/worksheets/sheet'+(i+1)+'.xml',sheetXml(s.rows)]));
+  return new Blob([zipStore(files)],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})}
+function download(blob,name){const a=document.createElement('a'),u=URL.createObjectURL(blob);a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000)}
+async function unzip(buf){
+  const u8=new Uint8Array(buf),dv=new DataView(u8.buffer,u8.byteOffset,u8.byteLength),td=new TextDecoder();let e=u8.length-22;
+  while(e>=0&&dv.getUint32(e,true)!==0x06054b50)e--;if(e<0)throw new Error('notzip');
+  const n=dv.getUint16(e+10,true),ent={};let p=dv.getUint32(e+16,true);
+  for(let i=0;i<n;i++){if(dv.getUint32(p,true)!==0x02014b50)throw new Error('notzip');const nl=dv.getUint16(p+28,true);
+    ent[td.decode(u8.subarray(p+46,p+46+nl))]={m:dv.getUint16(p+10,true),cs:dv.getUint32(p+20,true),off:dv.getUint32(p+42,true)};p+=46+nl+dv.getUint16(p+30,true)+dv.getUint16(p+32,true)}
+  return async name=>{const f=ent[name];if(!f)return null;const s=f.off+30+dv.getUint16(f.off+26,true)+dv.getUint16(f.off+28,true),data=u8.slice(s,s+f.cs);
+    if(f.m===0)return td.decode(data);if(f.m!==8)throw new Error('zipmethod');if(typeof DecompressionStream==='undefined')throw new Error('nodecomp');
+    return td.decode(await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer())}}
+async function readXlsx(buf){/* -> [{name, rows:[[text]]}] */
+  const get=await unzip(buf),P=new DOMParser(),X=s=>P.parseFromString(s,'application/xml'),T=(el,n)=>Array.from(el.getElementsByTagNameNS('*',n));
+  const wbx=await get('xl/workbook.xml');if(!wbx)throw new Error('notxlsx');
+  const rel={},rx=await get('xl/_rels/workbook.xml.rels');if(rx)for(const r of T(X(rx),'Relationship'))rel[r.getAttribute('Id')]=r.getAttribute('Target');
+  const ss=[],sx=await get('xl/sharedStrings.xml');if(sx)for(const si of T(X(sx),'si'))ss.push(T(si,'t').filter(t=>!t.parentNode||t.parentNode.localName!=='rPh').map(t=>t.textContent).join(''));
+  const out=[];
+  for(const s of T(X(wbx),'sheet')){const id=s.getAttribute('r:id')||s.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships','id');const t=rel[id];if(!t)continue;
+    const x=await get(t.startsWith('/')?t.slice(1):'xl/'+t.replace(/^\.\//,''));if(!x)continue;const rows=[];
+    for(const row of T(X(x),'row')){const r=[];let ci=0;
+      for(const c of T(row,'c')){const ref=c.getAttribute('r');if(ref){const L=ref.replace(/\d+/g,'');ci=0;for(const ch of L)ci=ci*26+ch.charCodeAt(0)-64;ci--}
+        const ty=c.getAttribute('t'),v=T(c,'v')[0],vt=v?v.textContent:'';
+        r[ci]=ty==='s'?(ss[+vt]??''):ty==='inlineStr'?T(c,'t').map(q=>q.textContent).join(''):ty==='b'?(vt==='1'?'TRUE':'FALSE'):vt;ci++}
+      const rn=+row.getAttribute('r');if(rn>0)rows[rn-1]=Array.from(r,v=>v??'');else rows.push(Array.from(r,v=>v??''))}
+    out.push({name:s.getAttribute('name')||'',rows:Array.from(rows,v=>v||[])})}
+  return out}
+function parseCsv(txt){txt=String(txt).replace(/^﻿/,'');const first=txt.split(/\r?\n/)[0]||'';
+  const d=[',',';','\t'].map(x=>[x,first.split(x).length]).sort((a,b)=>b[1]-a[1])[0][0];const rows=[];let row=[],cell='',q=false;
+  for(let i=0;i<txt.length;i++){const ch=txt[i];
+    if(q){if(ch==='"'){if(txt[i+1]==='"'){cell+='"';i++}else q=false}else cell+=ch}
+    else if(ch==='"')q=true;else if(ch===d){row.push(cell);cell=''}else if(ch==='\n'||ch==='\r'){if(ch==='\r'&&txt[i+1]==='\n')i++;row.push(cell);rows.push(row);row=[];cell=''}else cell+=ch}
+  if(cell||row.length){row.push(cell);rows.push(row)}return rows}
+
+/* ---------- full backup to Excel (sales + repairs + models) ---------- */
+const SALE_HEAD=['ברקוד','מוצר','לקוח','טלפון','תאריך מכירה','חודשי אחריות','סוף אחריות','מצב','תיקונים','הערות'];
+const REP_HEAD=['ברקוד','מוצר','של מי התיקון','טלפון','תאריך קבלה','סטטוס','תקלה','באחריות','נשלח לספק','טופל','הוחזר','ברקוד מוצר חלופי'];
+$('xlsBtn').addEventListener('click',()=>{
+  const sales=[SALE_HEAD].concat(rows.map(r=>[String(r.code??''),r.product||'',r.customer||'',r.phone||'',dCell(r.saleDate),Number(r.months)||0,dCell(endOf(r)),status(r).t,reps.filter(p=>String(p.code)===String(r.code)).length,r.notes||'']));
+  const rp=[REP_HEAD].concat(reps.map(p=>[String(p.code??''),p.product||'',p.owner||'',p.phone||'',dCell(p.dateIn),rst(p.status)[1],p.issue||'',p.inWarranty===true?'כן':p.inWarranty===false?'לא':'',dCell(p.dateSupplier),dCell(p.dateFixed),dCell(p.dateOut),p.newCode||'']));
+  const md=[['דגם','חודשי אחריות']].concat(models.map(m=>[m.name,m.months]));
+  download(xlsxBlob([{name:'מכירות',rows:sales},{name:'תיקונים',rows:rp},{name:'דגמים',rows:md}]),'גיבוי-סורק-אחריות-'+iso(today())+'.xlsx');
+  toast('הגיבוי ירד: '+rows.length+' מכירות, '+reps.length+' תיקונים')});
+
+/* ---------- import sales (and a backup's repairs/models) from Excel or CSV ---------- */
+const nh=s=>String(s??'').trim().toLowerCase().replace(/["'״׳.:()]/g,'').replace(/\s+/g,' ');
+const IMP_SALE={code:['ברקוד','מספר סידורי','סידורי','מס סידורי','serial','serial number','barcode','code'],product:['מוצר','דגם','שם מוצר','שם המוצר','שם דגם','product','model'],
+  customer:['לקוח','שם לקוח','שם הלקוח','שם','customer','name'],phone:['טלפון','נייד','פלאפון','טל','מספר טלפון','phone','mobile','tel'],
+  saleDate:['תאריך מכירה','תאריך רכישה','תאריך קנייה','תאריך','date','sale date'],months:['חודשי אחריות','אחריות','אחריות בחודשים','חודשים','warranty','months'],notes:['הערות','הערה','notes']};
+const IMP_REP={code:['ברקוד'],product:['מוצר'],owner:['של מי התיקון'],phone:['טלפון'],dateIn:['תאריך קבלה'],status:['סטטוס'],issue:['תקלה'],inWarranty:['באחריות'],
+  dateSupplier:['נשלח לספק'],dateFixed:['טופל'],dateOut:['הוחזר'],newCode:['ברקוד מוצר חלופי']};
+function mapHead(row,spec){const h=(row||[]).map(nh),m={},used=new Set();
+  for(const [k,syn] of Object.entries(spec)){let i=h.findIndex((x,j)=>!used.has(j)&&syn.includes(x));
+    if(i<0)i=h.findIndex((x,j)=>!used.has(j)&&x&&!/סוף|end|חלופי/.test(x)&&syn.some(s=>s.length>2&&x.includes(s)));
+    if(i>=0){m[k]=i;used.add(i)}}return m}
+function findHead(rows,spec,need){for(let i=0;i<Math.min(rows.length,10);i++){const m=mapHead(rows[i],spec);if(need.every(k=>k in m)&&Object.keys(m).length>=2)return {i,m}}return null}
+function impDate(v){v=String(v??'').trim();if(!v)return '';let y,mo,d;
+  if(/^\d{4,5}(\.\d+)?$/.test(v)){const n=Math.floor(+v);if(n>20000&&n<80000){const t=new Date(Date.UTC(1899,11,30)+n*864e5);y=t.getUTCFullYear();mo=t.getUTCMonth()+1;d=t.getUTCDate()}}
+  let m;if(!y&&(m=v.match(/^(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})/))){y=+m[1];mo=+m[2];d=+m[3]}
+  if(!y&&(m=v.match(/^(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{2,4})/))){y=+m[3];if(y<100)y+=2000;mo=+m[2];d=+m[1]}
+  if(!y||mo<1||mo>12||d<1||d>31)return '';return y+'-'+pad(mo)+'-'+pad(d)}
+const cellStr=v=>String(v??'').trim();
+function planImport(sheets){
+  const plan={sales:[],reps:[],models:[],dup:0,bad:0,head:false},base=Date.now();
+  const byName=n=>sheets.find(s=>nh(s.name)===n);
+  const ss=byName('מכירות')||sheets.find(s=>!['תיקונים','דגמים'].includes(nh(s.name))&&findHead(s.rows,IMP_SALE,['code']));
+  const have=new Set(rows.map(r=>String(r.code)+'|'+r.saleDate));
+  if(ss){const h=findHead(ss.rows,IMP_SALE,['code']);if(h){plan.head=true;const g=k=>r=>k in h.m?r[h.m[k]]:'';
+    ss.rows.slice(h.i+1).forEach(r=>{if(!r||!r.some(v=>cellStr(v)))return;const code=cellStr(g('code')(r)),saleDate=impDate(g('saleDate')(r));
+      if(!code||!saleDate){plan.bad++;return}const key=code+'|'+saleDate;if(have.has(key)){plan.dup++;return}have.add(key);
+      const product=cellStr(g('product')(r)),mm=parseInt(cellStr(g('months')(r)),10),md=findModel(product),months=isNaN(mm)?(md?md.months:12):Math.max(0,Math.min(240,mm));
+      let phone=cellStr(g('phone')(r));if(/^5\d{8}$/.test(phone))phone='0'+phone;
+      plan.sales.push({code,product,customer:cellStr(g('customer')(r)),phone,saleDate,months,notes:cellStr(g('notes')(r)),end:addMonths(saleDate,months),created:base-plan.sales.length})})}}
+  const rs=byName('תיקונים');if(rs){const h=findHead(rs.rows,IMP_REP,['code','dateIn']);if(h){plan.head=true;const hv=new Set(reps.map(p=>String(p.code)+'|'+p.dateIn+'|'+(p.owner||'')));const g=(r,k)=>k in h.m?cellStr(r[h.m[k]]):'';
+    rs.rows.slice(h.i+1).forEach(r=>{if(!r||!r.some(v=>cellStr(v)))return;const code=g(r,'code'),dateIn=impDate(g(r,'dateIn'));if(!code||!dateIn){plan.bad++;return}
+      const key=code+'|'+dateIn+'|'+g(r,'owner');if(hv.has(key)){plan.dup++;return}hv.add(key);const st=RST.find(s=>s[1]===g(r,'status')||s[0]===g(r,'status')),iw=g(r,'inWarranty');
+      plan.reps.push({code,product:g(r,'product'),owner:g(r,'owner'),phone:g(r,'phone'),dateIn,status:st?st[0]:'open',issue:g(r,'issue'),inWarranty:iw==='כן'?true:iw==='לא'?false:null,
+        dateSupplier:impDate(g(r,'dateSupplier')),dateFixed:impDate(g(r,'dateFixed')),dateOut:impDate(g(r,'dateOut')),newCode:g(r,'newCode'),saleId:'',created:base-plan.reps.length})})}}
+  const ms=byName('דגמים');if(ms){const h=findHead(ms.rows,{name:['דגם'],months:['חודשי אחריות']},['name','months']);if(h){const seen=new Set(models.map(m=>normKey(m.name)));
+    for(const r of ms.rows.slice(h.i+1)){const name=cellStr(r&&r[h.m.name]).replace(/\s+/g,' '),mo=parseInt(cellStr(r&&r[h.m.months]),10);if(!name||isNaN(mo)||seen.has(normKey(name)))continue;seen.add(normKey(name));plan.models.push({name,months:Math.max(0,Math.min(240,mo))})}}}
+  return plan}
+async function runImport(plan){
+  const all=plan.sales.map(r=>[col,r]).concat(plan.reps.map(r=>[rcol,r]));let done=0;
+  try{for(let i=0;i<all.length;i+=400){const bt=fs.batch();for(const [c,r] of all.slice(i,i+400))bt.set(c.doc(),r);
+      await Promise.race([bt.commit(),new Promise(r=>setTimeout(r,4000))]);done=Math.min(all.length,i+400)}
+    if(plan.models.length){models.push(...plan.models);sortModels();renderModels();await saveModels()}
+    toast('יובאו '+plan.sales.length+' מכירות'+(plan.reps.length?' ו-'+plan.reps.length+' תיקונים':'')+(plan.models.length?' ו-'+plan.models.length+' דגמים':'')+' ✓')}
+  catch(err){toast('הייבוא נעצר אחרי '+done+' שורות: '+(err&&(err.code||err.message)||''))}}
+$('impBtn').addEventListener('click',()=>{$('impFile').value='';$('impFile').click()});
+$('impFile').addEventListener('change',async e=>{const f=e.target.files&&e.target.files[0];if(!f||!col)return;let sheets;
+  try{sheets=/\.csv$/i.test(f.name)||/csv/.test(f.type)?[{name:'',rows:parseCsv(await f.text())}]:await readXlsx(await f.arrayBuffer())}
+  catch(err){toast(err&&err.message==='nodecomp'?'הדפדפן לא פותח את הקובץ הזה. שמור אותו באקסל כ-CSV ונסה שוב':'לא הצלחתי לקרוא את הקובץ. צריך קובץ אקסל (xlsx) או CSV');return}
+  const p=planImport(sheets);
+  if(!p.head){toast('לא מצאתי בקובץ עמודה בשם "ברקוד" או "מספר סידורי"');return}
+  if(!p.sales.length&&!p.reps.length&&!p.models.length){toast('אין בקובץ שורות חדשות'+(p.dup?' – '+p.dup+' כבר קיימות':''));return}
+  ask('בקובץ יש '+p.sales.length+' מכירות חדשות'+(p.reps.length?', '+p.reps.length+' תיקונים':'')+(p.models.length?', '+p.models.length+' דגמים':'')+'.'+
+    (p.dup?' '+p.dup+' שורות כבר קיימות באפליקציה ולא ייובאו שוב.':'')+(p.bad?' '+p.bad+' שורות בלי ברקוד או בלי תאריך תקין ידולגו.':'')+' לייבא?',()=>runImport(p),'ייבא')});
+
+/* ---------- fault report by model ---------- */
+let repoOpen=false,repoPer='all';
+const PER=[['all','מההתחלה'],['12','12 חודשים אחרונים'],['y','השנה']];
+function repoData(){
+  const t=today(),from=repoPer==='12'?iso(new Date(t.getFullYear()-1,t.getMonth(),t.getDate())):repoPer==='y'?t.getFullYear()+'-01-01':'';
+  const g=new Map(),get=name=>{const n=String(name||'').trim().replace(/\s+/g,' '),k=normKey(n)||'—';if(!g.has(k))g.set(k,{name:n||'ללא שם דגם',sold:0,reps:0,inW:0,repl:0,f:new Map()});return g.get(k)};
+  for(const r of rows)if(!r.replacedFrom)get(r.product).sold++;
+  for(const p of reps){if(from&&String(p.dateIn||'')<from)continue;const sale=p.product?null:rows.find(r=>String(r.code)===String(p.code));const x=get(p.product||(sale&&sale.product));
+    x.reps++;if(p.inWarranty===true)x.inW++;if(p.status==='replaced'||p.newCode)x.repl++;
+    for(const s of String(p.issue||'').split(/[,،\n]+/)){const k=s.trim().slice(0,40);if(k)x.f.set(k,(x.f.get(k)||0)+1)}}
+  return [...g.values()].filter(x=>x.reps).sort((a,b)=>b.reps-a.reps||a.name.localeCompare(b.name,'he'))}
+const topF=x=>[...x.f].sort((a,b)=>b[1]-a[1]).slice(0,3).map(([t,n])=>t+(n>1?' ×'+n:'')).join(', ');
+const pctOf=x=>x.sold?Math.round(x.reps/x.sold*1000)/10:null;
+function repoText(d){const per=PER.find(p=>p[0]===repoPer)[1];
+  return '*דוח תקלות לפי דגם* ('+per+')\n'+d.map(x=>'\n• '+x.name+': '+x.reps+' תיקונים'+(x.sold?(repoPer==='all'?' מתוך '+x.sold+' שנמכרו ('+pctOf(x)+'%)':', נמכרו בסך הכל: '+x.sold):'')+(topF(x)?'\n  תקלות: '+topF(x):'')).join('')+(biz?'\n\n'+biz:'')}
+function renderRepo(){if(!repoOpen)return;const d=repoData();
+  let h='<div class="chips" id="repoPer">'+PER.map(([k,t])=>'<button type="button" data-per="'+k+'" aria-pressed="'+(repoPer===k)+'">'+t+'</button>').join('')+'</div>';
+  h+=d.length?'<p class="end" style="margin:10px 0 0">'+d.reduce((a,x)=>a+x.reps,0)+' תיקונים ב-'+d.length+' דגמים. התקלות נספרות מהטקסט של "סיבת התיקון".</p>'+d.map(x=>{const pc=pctOf(x);return '<div class="rec"><div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline;flex-wrap:wrap"><h3 style="font-size:18px">'+esc(x.name)+'</h3><span class="status s-warn">'+x.reps+' תיקונים</span></div>'+
+      '<p class="end" style="margin:4px 0 0">'+(x.sold?(repoPer==='all'?'מתוך '+x.sold+' שנמכרו ('+pc+'%)':'נמכרו בסך הכל: '+x.sold):'אין מכירות רשומות לדגם הזה')+' · באחריות: '+x.inW+(x.repl?' · הוחלפו: '+x.repl:'')+'</p>'+
+      (topF(x)?'<p style="margin:4px 0 0"><span class="lbl">תקלות: </span>'+esc(topF(x))+'</p>':'')+'</div>'}).join('')+
+      '<div class="row"><button type="button" id="repoX">⬇️ הדוח לאקסל</button><a class="wa" target="_blank" rel="noopener" href="'+esc('https://wa.me/?text='+encodeURIComponent(repoText(d)))+'">💬 שלח את הדוח בווטסאפ</a></div>'
+    :'<p class="empty">אין תיקונים בתקופה הזו.</p>';
+  $('repo').innerHTML=h}
+$('repoTog').addEventListener('click',()=>{repoOpen=!repoOpen;$('repo').hidden=!repoOpen;$('repoTog').textContent=repoOpen?'▲ הסתר את הדוח':'📊 הצג את דוח התקלות';renderRepo()});
+$('repo').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.per){repoPer=b.dataset.per;renderRepo()}
+  else if(b.id==='repoX'){const d=repoData();download(xlsxBlob([{name:'דוח תקלות',rows:[['דגם','תיקונים','נמכרו','אחוז תיקונים','באחריות','הוחלפו','תקלות עיקריות']].concat(d.map(x=>[x.name,x.reps,x.sold,pctOf(x)??'',x.inW,x.repl,topF(x)]))}]),'דוח-תקלות-'+iso(today())+'.xlsx')}});
 
 /* ---------- contacts: import a vCard file, then type-to-search ---------- */
 let contacts=[],ctCol=null;
@@ -386,7 +583,7 @@ async function processCarton(img,iw,ih){
 }
 
 /* ---------- live scanner (native BarcodeDetector, ZXing fallback) ---------- */
-let stream=null,track=null,timer=null,detector=null,zx=null,lastCode='',lastAt=0,scanning=false,devs=[],devIdx=-1,zoomLv=1;
+let stream=null,track=null,timer=null,detector=null,zx=null,lastCode='',lastAt=0,scanning=false,devs=[],devIdx=-1,zoomLv=1,scanTarget=null;
 const FMT=['code_128','code_39','code_93','ean_13','ean_8','upc_a','upc_e','itf','codabar','qr_code','data_matrix'];
 function beep(){try{const C=window.AudioContext||window.webkitAudioContext;beep.c=beep.c||new C();const o=beep.c.createOscillator(),g=beep.c.createGain();o.frequency.value=1650;g.gain.value=.15;o.connect(g);g.connect(beep.c.destination);o.start();o.stop(beep.c.currentTime+.12)}catch(e){}try{navigator.vibrate&&navigator.vibrate(80)}catch(e){}}
 function loadZx(){if(window.ZXing)return Promise.resolve();return loadZx.p=loadZx.p||new Promise((ok,no)=>{const s=document.createElement('script');s.src='zxing.min.js';s.onload=ok;s.onerror=()=>{loadZx.p=null;no()};document.head.appendChild(s)})}
@@ -439,12 +636,13 @@ async function tick(){
   if(scanning)timer=setTimeout(tick,150);
 }
 async function closeScanner(){
-  scanning=false;clearTimeout(timer);$('scanOv').hidden=true;document.body.style.overflow='';
+  scanning=false;scanTarget=null;clearTimeout(timer);$('scanOv').hidden=true;document.body.style.overflow='';
   if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}$('vid').srcObject=null;
 }
 function onScan(text){
   const c=String(text).trim();const now=Date.now();
   if(!c||(c===lastCode&&now-lastAt<2500))return;lastCode=c;lastAt=now;beep();
+  if(scanTarget){const t=scanTarget;closeScanner();t.value=c;t.dispatchEvent(new Event('input',{bubbles:true}));return}
   if(batch){addBatch(c);$('scanCount').textContent='📦 '+batch.codes.length+' ברקודים';$('scanMsg').textContent='נוסף: '+c}
   else{closeScanner();$('scanHint').textContent='נסרק: '+c;showCode(c)}
 }
@@ -497,7 +695,7 @@ function renderBatch(){
   '<label>תאריך מכירה<input name="saleDate" type="date" required value="'+esc(b.saleDate)+'"></label>'+
   '<label>אחריות (חודשים)<input name="months" type="number" min="0" max="240" required value="'+esc(b.months)+'"></label>'+
   '<div class="full chips" id="bPresets">'+[6,12,24,36,60].map(m=>'<button type="button" data-m="'+m+'" aria-pressed="'+(Number(b.months)===m)+'">'+(m%12?m+' חודשים':m===12?'שנה':m/12+' שנים')+'</button>').join('')+'</div>'+
-  '<label class="full">שם מוצר לכולם (אפשר לשנות לכל ברקוד בנפרד)<input name="product" value="'+esc(b.product)+'"></label>'+
+  '<label class="full">שם מוצר לכולם (אפשר לשנות לכל ברקוד בנפרד)<input name="product" list="modelList" autocomplete="off" value="'+esc(b.product)+'"></label>'+
   '<label class="full">הערות<input name="notes" value="'+esc(b.notes)+'"></label>'+
   '<div class="full carton"><button type="button" id="cartonBtn" class="pri">📸 צלם קרטון שלם – כל הברקודים בבת אחת</button><p class="end" style="margin:6px 0 0">המצלמה נפתחת: מכוונים לכל המדבקות ולוחצים <b>📸 צלם קרטון</b>. מה שלא נקלט – סורקים אחר כך אחד-אחד.</p><button type="button" id="galleryBtn" class="linkbtn" style="color:var(--ink)!important;padding:0">או בחר תמונה מהגלריה</button></div>'+
   '<label class="full">הדבקת רשימת ברקודים (לא חובה)<textarea id="bPaste" placeholder="ברקוד בכל שורה"></textarea></label>'+
@@ -506,7 +704,8 @@ function renderBatch(){
   '<div class="full row" style="margin:0"><button class="pri" type="submit" id="bSave">שמור את כולם</button><button type="button" id="bCancel">ביטול</button></div></form>';
   const f=$('bForm');
   f.addEventListener('input',e=>{const n=e.target.name;if(n&&n in b){b[n]=n==='months'?Number(e.target.value)||0:e.target.value}
-    if(n==='months')for(const x of $('bPresets').children)x.setAttribute('aria-pressed',String(Number(x.dataset.m)===b.months));
+    if(n==='product'){const m=findModel(e.target.value);if(m){b.months=m.months;f.months.value=m.months}}
+    if(n==='months'||n==='product')for(const x of $('bPresets').children)x.setAttribute('aria-pressed',String(Number(x.dataset.m)===b.months));
     if(e.target.dataset.i!=null){b.codes[e.target.dataset.i].product=e.target.value}});
   $('bPresets').addEventListener('click',e=>{const x=e.target.closest('button');if(!x)return;b.months=Number(x.dataset.m);f.months.value=b.months;for(const y of $('bPresets').children)y.setAttribute('aria-pressed',String(y===x))});
   $('cartonBtn').addEventListener('click',()=>openScanner());
@@ -542,7 +741,7 @@ function showCode(code,quiet){
   const el=$('result');el.hidden=false;
   let h='<div class="lbl">ברקוד</div><div class="code">'+esc(code)+'</div>';
   const rr=reps.filter(r=>String(r.code)===code);
-  const openR=rr.find(r=>r.status==='open');
+  const openR=rr.find(r=>r.status!=='returned');
   if(!recs.length){
     h+='<p style="margin:12px 0 0">המוצר הזה עוד לא נרשם כנמכר.</p><div class="row"><button class="pri" data-act="new">✓ רשום מכירה</button><button data-act="close">סגור</button></div>';
   }else{
@@ -563,11 +762,14 @@ function showCode(code,quiet){
       '<div class="meta"><div><span class="lbl">התקבל</span><span class="ltr">'+heb(p.dateIn)+'</span></div>'+
       '<div><span class="lbl">טלפון</span><span class="ltr">'+(p.phone?'<a href="tel:'+esc(p.phone)+'">'+esc(p.phone)+'</a>':'—')+'</span></div>'+
       '<div><span class="lbl">באחריות?</span><span>'+(p.inWarranty===true?'כן':p.inWarranty===false?'לא':'לא ידוע')+'</span></div>'+
-      (p.dateFixed?'<div><span class="lbl">תוקן</span><span class="ltr">'+heb(p.dateFixed)+'</span></div>':'')+
+      (p.dateSupplier?'<div><span class="lbl">נשלח לספק</span><span class="ltr">'+heb(p.dateSupplier)+'</span></div>':'')+
+      (p.dateFixed?'<div><span class="lbl">טופל</span><span class="ltr">'+heb(p.dateFixed)+'</span></div>':'')+
+      (p.newCode?'<div><span class="lbl">מוצר חלופי</span><span class="ltr">'+esc(p.newCode)+'</span></div>':'')+
       (p.dateOut?'<div><span class="lbl">הוחזר</span><span class="ltr">'+heb(p.dateOut)+'</span></div>':'')+'</div>'+
-      (p.status==='fixed'&&wa(p.phone)?'<div class="row"><a class="wa" target="_blank" rel="noopener" href="'+esc(wa(p.phone,'שלום '+(p.owner||'')+', המוצר שלך'+(p.product?' ('+p.product+')':'')+' תוקן ומוכן לאיסוף. תודה!'))+'">💬 שלח ווטסאפ ללקוח שהמוצר מוכן</a></div>':'')+
+      (wa(p.phone)&&p.status!=='returned'?'<div class="row">'+(ACTIVE.includes(p.status)?'<a class="wa" target="_blank" rel="noopener" href="'+esc(wa(p.phone,intakeMsg(p)))+'">🧾 אישור קבלה בווטסאפ</a>':'')+
+        (statusMsg(p)?'<a class="wa" target="_blank" rel="noopener" href="'+esc(wa(p.phone,statusMsg(p)))+'">'+WAL[p.status]+'</a>':'')+'</div>':'')+
       (p.issue?'<p style="margin:8px 0 0"><span class="lbl">תקלה: </span>'+esc(p.issue)+'</p>':'')+
-      '<div class="row">'+(p.status==='open'?'<button data-act="rfix" data-id="'+esc(p.id)+'">✓ תוקן</button>':'')+(p.status!=='returned'?'<button data-act="rret" data-id="'+esc(p.id)+'">הוחזר ללקוח</button>':'')+
+      '<div class="row">'+(p.status==='open'?'<button data-act="rsup" data-id="'+esc(p.id)+'">🚚 נשלח לספק</button>':'')+(ACTIVE.includes(p.status)?'<button data-act="rfix" data-id="'+esc(p.id)+'">✓ תוקן</button><button data-act="rrep" data-id="'+esc(p.id)+'">🔁 הוחלף</button>':'')+(p.status!=='returned'?'<button data-act="rret" data-id="'+esc(p.id)+'">הוחזר ללקוח</button>':'')+
       '<button data-act="redit" data-id="'+esc(p.id)+'">עריכה</button><button class="danger" data-act="rdel" data-id="'+esc(p.id)+'">מחיקה</button></div></div>'}).join('')+'</div>';
   }
   el.innerHTML=h;if(!quiet)el.scrollIntoView({behavior:'smooth',block:'start'});
@@ -578,7 +780,7 @@ function showForm(rec){
   $('result').hidden=false;
   $('result').innerHTML='<div class="lbl">ברקוד</div><div class="code">'+esc(current)+'</div><h2 style="font-size:20px;margin:14px 0 12px">'+(rec?'עריכת מכירה':'רישום מכירה')+'</h2>'+
   '<form class="form" id="saleForm">'+
-  '<label class="full">שם המוצר<input name="product" required value="'+esc(r.product??(prev?prev.product:''))+'"></label>'+
+  '<label class="full">שם המוצר<input name="product" required list="modelList" autocomplete="off" value="'+esc(r.product??(prev?prev.product:''))+'"></label>'+
   '<button type="button" class="pickc full" data-pick>👤 בחר מאנשי הקשר</button>'+'<label>שם הלקוח<input name="customer" autocomplete="name" required value="'+esc(r.customer||'')+'"></label>'+
   '<label>טלפון<input name="phone" type="tel" inputmode="tel" autocomplete="tel" class="ltr" style="text-align:right" value="'+esc(r.phone||'')+'"></label>'+
   '<label>תאריך מכירה<input name="saleDate" type="date" required value="'+esc(r.saleDate||iso(today()))+'"></label>'+
@@ -591,6 +793,7 @@ function showForm(rec){
   const upd=()=>{const e=addMonths(f.saleDate.value,f.months.value);$('endLine').innerHTML='האחריות תסתיים ב־<strong class="ltr">'+heb(e)+'</strong>';
     for(const b of $('mPresets').children)b.setAttribute('aria-pressed',String(Number(b.dataset.m)===Number(f.months.value)))};
   f.addEventListener('input',upd);upd();
+  f.product.addEventListener('input',()=>{const m=findModel(f.product.value);if(m&&Number(f.months.value)!==m.months){f.months.value=m.months;upd();toast('אחריות לפי הדגם: '+m.months+' חודשים')}});
   $('mPresets').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;f.months.value=b.dataset.m;upd()});
   f.addEventListener('submit',async e=>{e.preventDefault();
     const rec2={code:current,product:f.product.value.trim(),customer:f.customer.value.trim(),phone:f.phone.value.trim(),saleDate:f.saleDate.value,months:Number(f.months.value)||0,notes:f.notes.value.trim()};
@@ -610,10 +813,12 @@ $('result').addEventListener('click',e=>{
   else if(a==='rep')showRepForm();
   else if(a==='redit')showRepForm(reps.find(r=>r.id===b.dataset.id));
   else if(a==='rdel')ask('למחוק את רישום התיקון?',async()=>{try{await remove(b.dataset.id,'rep');toast('נמחק');showCode(current,true)}catch(err){toast('המחיקה נכשלה')}});
-  else if(a==='rfix'||a==='rret'){const p=reps.find(r=>r.id===b.dataset.id);if(!p)return;const n={...p};delete n.id;n.status=a==='rfix'?'fixed':'returned';if(!n.dateFixed)n.dateFixed=iso(today());if(a==='rret')n.dateOut=iso(today());
+  else if(a==='rrep')showRepForm(reps.find(r=>r.id===b.dataset.id),'replaced');
+  else if(a==='rfix'||a==='rret'||a==='rsup'){const p=reps.find(r=>r.id===b.dataset.id);if(!p)return;const n={...p};delete n.id;const td=iso(today());
+    if(a==='rsup'){n.status='supplier';if(!n.dateSupplier)n.dateSupplier=td}else{n.status=a==='rfix'?'fixed':'returned';if(!n.dateFixed)n.dateFixed=td;if(a==='rret')n.dateOut=td}
     b.classList.add('busy');save(n,p.id,'rep').then(()=>{toast('עודכן ✓');showCode(current,true)}).catch(()=>b.classList.remove('busy'))}
 });
-function showRepForm(rep){
+function showRepForm(rep,preset){
   editing=rep||{};const p=rep||{};
   const sale=rows.filter(r=>String(r.code)===current).sort((a,b)=>String(b.saleDate).localeCompare(String(a.saleDate)))[0];
   const prevReps=reps.filter(r=>String(r.code)===current&&r.id!==p.id).length;
@@ -624,21 +829,31 @@ function showRepForm(rep){
   '<button type="button" class="pickc full" data-pick>👤 בחר מאנשי הקשר</button>'+'<label>של מי התיקון<input name="owner" autocomplete="name" required value="'+esc(p.owner??(sale?sale.customer:''))+'"></label>'+
   '<label>טלפון<input name="phone" type="tel" inputmode="tel" autocomplete="tel" class="ltr" style="text-align:right" value="'+esc(p.phone??(sale?sale.phone||'':''))+'"></label>'+
   '<label>תאריך קבלה<input name="dateIn" type="date" required value="'+esc(p.dateIn||iso(today()))+'"></label>'+
-  '<label>סטטוס<select name="status">'+RST.map(s=>'<option value="'+s[0]+'"'+((p.status||'open')===s[0]?' selected':'')+'>'+s[1]+'</option>').join('')+'</select></label>'+
+  '<label>סטטוס<select name="status">'+RST.map(s=>'<option value="'+s[0]+'"'+((preset||p.status||'open')===s[0]?' selected':'')+'>'+s[1]+'</option>').join('')+'</select></label>'+
+  '<label class="full" id="newCodeL"'+((preset||p.status)==='replaced'?'':' hidden')+'>ברקוד המוצר החדש שהלקוח קיבל (לא חובה)<span class="row" style="margin:0;flex-wrap:nowrap"><input name="newCode" class="ltr" style="text-align:right" autocomplete="off" value="'+esc(p.newCode||'')+'"><button type="button" id="ncScan" style="flex:none" aria-label="סרוק ברקוד">📷</button></span></label>'+
   (prevReps?'<p class="full note" style="margin:0">⚠️ המוצר הזה כבר היה בתיקון '+prevReps+(prevReps===1?' פעם':' פעמים')+' בעבר</p>':'')+
   '<div class="full"><div class="lbl" style="margin-bottom:6px">סיבה נפוצה (לחיצה מוסיפה לטקסט)</div><div class="chips" id="rChips">'+FAULTS.map(t=>'<button type="button">'+esc(t)+'</button>').join('')+'</div></div>'+
   '<label class="full">סיבת התיקון / מה התקלה<textarea name="issue">'+esc(p.issue||'')+'</textarea></label>'+
   '<div class="full row" style="margin:0"><button class="pri" type="submit">שמור תיקון</button><button type="button" data-act="cancel">ביטול</button></div></form>';
   const f=$('repForm');
+  f.status.addEventListener('change',()=>{$('newCodeL').hidden=f.status.value!=='replaced'});
+  $('ncScan').addEventListener('click',e=>{e.preventDefault();scanTarget=f.newCode;openScanner()});
   $('rChips').addEventListener('click',e=>{const x=e.target.closest('button');if(!x)return;const t=x.textContent;const v=f.issue.value.trim();if(!v.includes(t))f.issue.value=v?v+', '+t:t});
   f.addEventListener('submit',async e=>{e.preventDefault();
     const n={code:current,owner:f.owner.value.trim(),phone:f.phone.value.trim(),dateIn:f.dateIn.value,status:f.status.value,issue:f.issue.value.trim(),
       product:sale?sale.product||'':(p.product||''),saleId:sale?sale.id:(p.saleId||''),
       inWarranty:sale?(parse(endOf(sale))>=parse(f.dateIn.value)):null,
       dateOut:f.status.value==='returned'?(p.dateOut||iso(today())):'',
-      dateFixed:f.status.value!=='open'?(p.dateFixed||iso(today())):'',created:p.created||Date.now()};
+      dateSupplier:p.dateSupplier||(f.status.value==='supplier'?iso(today()):''),
+      dateFixed:ACTIVE.includes(f.status.value)?'':(p.dateFixed||iso(today())),
+      newCode:f.newCode.value.trim(),created:p.created||Date.now()};
     const sb=f.querySelector('[type=submit]');sb.classList.add('busy');
-    try{await save(n,rep&&rep.id,'rep');toast('התיקון נשמר ✓');editing=null;showCode(current)}catch(err){sb.classList.remove('busy')}
+    try{await save(n,rep&&rep.id,'rep');
+      if(n.newCode&&n.newCode!==current&&sale&&!rows.some(r=>String(r.code)===n.newCode)){
+        await save({code:n.newCode,product:sale.product||'',customer:n.owner,phone:n.phone,saleDate:sale.saleDate,months:sale.months,end:endOf(sale),notes:'הוחלף במקום '+current,replacedFrom:current,created:Date.now()});
+        toast('נשמר ✓ המוצר החדש נרשם עם אותה אחריות')}
+      else toast(!rep&&wa(n.phone)?'התיקון נשמר ✓ – אפשר לשלוח ללקוח אישור קבלה':'התיקון נשמר ✓');
+      editing=null;showCode(current)}catch(err){sb.classList.remove('busy')}
   });
   f.owner.focus();
 }
@@ -652,7 +867,7 @@ $('dlgYes').addEventListener('click',()=>{$('ov').classList.remove('on');onYes&&
 /* ---------- list ---------- */
 const FILTERS=[['all','הכל'],['ok','בתוקף'],['warn','נגמרת בקרוב'],['bad','פג תוקף']];
 function renderList(){
-  renderReps();
+  renderReps();updateModelList();renderRepo();
   const st=rows.map(r=>({r,s:status(r)}));
   const c={ok:0,warn:0,bad:0};st.forEach(x=>c[x.s.k]++);
   $('stats').innerHTML=[['ok','בתוקף'],['warn','נגמרת ב־30 יום'],['bad','פג תוקף']].map(([k,t])=>'<button class="stat s-'+k+'" data-f="'+k+'"><b>'+c[k]+'</b><span>'+t+'</span></button>').join('');
@@ -665,8 +880,9 @@ function renderList(){
     :'<p class="empty">'+(rows.length?'אין תוצאות לחיפוש הזה.':'עוד אין מכירות. סרוק ברקוד כדי לרשום את הראשונה.')+'</p>';
 }
 function renderReps(){
-  const open=reps.filter(p=>p.status!=='returned').sort((a,b)=>(a.status==='open'?0:1)-(b.status==='open'?0:1)||String(a.dateIn).localeCompare(String(b.dateIn)));
-  $('repList').innerHTML=open.length?open.map(p=>{const s=rst(p.status);const days=Math.max(0,Math.round((today()-parse(p.dateIn))/864e5));return '<button class="item" data-code="'+esc(p.code)+'"><span><span class="t">'+esc(p.owner||'—')+'</span>'+(p.product?' · '+esc(p.product):'')+'<span class="s" style="display:block"><span class="ltr">'+esc(p.code)+'</span> · התקבל <span class="ltr">'+heb(p.dateIn)+'</span>'+(p.issue?' · '+esc(p.issue):'')+(p.status==='open'?' · '+days+' ימים':'')+(p.inWarranty===true?' · באחריות':p.inWarranty===false?' · לא באחריות':'')+'</span></span><span class="r"><span class="status s-'+s[2]+'">'+esc(s[1])+'</span></span></button>'}).join('')
+  const ord=p=>p.status==='open'?0:p.status==='supplier'?1:2;
+  const open=reps.filter(p=>p.status!=='returned').sort((a,b)=>ord(a)-ord(b)||String(a.dateIn).localeCompare(String(b.dateIn)));
+  $('repList').innerHTML=open.length?open.map(p=>{const s=rst(p.status);const days=Math.max(0,Math.round((today()-parse(p.dateIn))/864e5));return '<button class="item" data-code="'+esc(p.code)+'"><span><span class="t">'+esc(p.owner||'—')+'</span>'+(p.product?' · '+esc(p.product):'')+'<span class="s" style="display:block"><span class="ltr">'+esc(p.code)+'</span> · התקבל <span class="ltr">'+heb(p.dateIn)+'</span>'+(p.issue?' · '+esc(p.issue):'')+(ACTIVE.includes(p.status)?' · '+days+' ימים':'')+(p.inWarranty===true?' · באחריות':p.inWarranty===false?' · לא באחריות':'')+'</span></span><span class="r"><span class="status s-'+s[2]+'">'+esc(s[1])+'</span></span></button>'}).join('')
     :'<p class="empty">אין מוצרים בתיקון כרגע.</p>';
 }
 $('repList').addEventListener('click',e=>{const b=e.target.closest('.item');if(b)showCode(b.dataset.code)});
