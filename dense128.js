@@ -154,6 +154,8 @@ var D128=(function(){
       if(skip.some(function(d){return B[0]<d[2]+20&&d[0]-20<B[2]&&B[1]<d[3]+20&&d[1]-20<B[3]}))return;
       textLines(L,W,H,B).forEach(function(R){var v=[];for(var y=R[1];y<R[3];y+=2)for(var x=R[0];x<R[2];x+=2)v.push(L[y*W+x]);v.sort(function(a,b){return a-b});
         if(v[Math.floor(v.length*0.9)]>=0.8*top)out.push(R)})});return out}
-  return {lines:lines,stripes:stripes,sharpen:sharpen,set:function(o){if('NX' in o)NX=o.NX;if('AMB' in o)AMB=o.AMB;if('PROM' in o)PROM=o.PROM;if('MERGE' in o)MERGE=o.MERGE;if('FAINT' in o)FAINT=o.FAINT;if('EDIT' in o)EDIT=o.EDIT},scan:scan,readProfile:readProfile,_:{minima:minima,bars:bars,decodeBars:decodeBars,text:text}};
+  // turn the photo a quarter turn clockwise (labels photographed sideways)
+  function rot90(L,W,H){var o=new Uint8ClampedArray(W*H);for(var y=0;y<H;y++){var r=y*W;for(var x=0;x<W;x++)o[x*H+(H-1-y)]=L[r+x]}return o}
+  return {rot90:rot90,lines:lines,stripes:stripes,sharpen:sharpen,set:function(o){if('NX' in o)NX=o.NX;if('AMB' in o)AMB=o.AMB;if('PROM' in o)PROM=o.PROM;if('MERGE' in o)MERGE=o.MERGE;if('FAINT' in o)FAINT=o.FAINT;if('EDIT' in o)EDIT=o.EDIT},scan:scan,readProfile:readProfile,_:{minima:minima,bars:bars,decodeBars:decodeBars,text:text}};
 })();
 if(typeof module!=='undefined')module.exports=D128;

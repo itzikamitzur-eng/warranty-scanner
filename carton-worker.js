@@ -1,5 +1,6 @@
 /* carton scanner: finds many barcodes in one photo. Runs as a Web Worker, or in the page as a fallback. */
-if(typeof importScripts==='function'&&typeof window==='undefined'){importScripts('zxing.min.js','dense128.js')}
+const CW_VER='22';
+if(typeof importScripts==='function'&&typeof window==='undefined'){const q=self.location.search||'';importScripts('zxing.min.js'+q,'dense128.js'+q)}
 function findBoxes(L,W,H,vertical,target){
   const s=Math.max(1,Math.round(Math.max(W,H)/(target||1000))),w=Math.floor(W/s),h=Math.floor(H/s),g=new Float32Array(w*h);
   for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x++){const X=x*s,Y=y*s,gx=Math.abs(L[Y*W+X+s]-L[Y*W+X-s]),gy=Math.abs(L[(Y+s)*W+X]-L[(Y-s)*W+X]);g[y*w+x]=Math.max(0,vertical?gy-gx:gx-gy)}
@@ -88,6 +89,8 @@ function cartonScan(L,W,H,onCode,onProgress,onLines,skip){
     if(short>long*0.35){const th=long*0.22,step=long*0.07;for(let o=0;o+th<=short+step;o+=step){const bb=v?[b[0]+o,b[1],b[0]+o+th,b[3]]:[b[0],b[1]+o,b[2],b[1]+o+th];if(hit(decode1(L,W,H,bb[0],bb[1],bb[2],bb[3],v,0.05,0)))zBoxes.push(bb)}}
     onProgress(0.15+0.85*(i+1)/jobs.length)});
   // v21: printed serial lines next to bars that nothing could read: the page reads them with OCR
-  if(onLines&&typeof D128!=='undefined'&&D128.lines){try{const ls=D128.lines(L,W,H,dBoxes.concat(zBoxes,skip||[]));if(ls.length)onLines(ls)}catch(e){}}
+  if(onLines&&typeof D128!=='undefined'&&D128.lines){try{let ls=D128.lines(L,W,H,dBoxes.concat(zBoxes,skip||[]));if(ls.length)onLines(ls,0);
+    // nothing at all: maybe the labels stand sideways in the photo. Look again a quarter turn round.
+    else if(!found.size&&!(skip&&skip.length)&&D128.rot90){ls=D128.lines(D128.rot90(L,W,H),H,W,[]);if(ls.length)onLines(ls,90)}}catch(e){}}
   return jobs.length}
-if(typeof window==='undefined'){onmessage=e=>{const {L,W,H,skip}=e.data;try{const n=cartonScan(L,W,H,c=>postMessage({code:c}),p=>postMessage({progress:p}),ls=>postMessage({lines:ls}),skip);postMessage({done:true,regions:n})}catch(err){postMessage({done:true,error:String(err&&err.message||err)})}}}
+if(typeof window==='undefined'){onmessage=e=>{const {L,W,H,skip}=e.data;postMessage({ver:CW_VER});try{const n=cartonScan(L,W,H,c=>postMessage({code:c}),p=>postMessage({progress:p}),(ls,rot)=>postMessage({lines:ls,rot}),skip);postMessage({done:true,regions:n})}catch(err){postMessage({done:true,error:String(err&&err.message||err)})}}}

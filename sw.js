@@ -1,7 +1,8 @@
 // Opens from the phone's copy at once, then checks for a newer version in the
 // background and tells the page when one is ready.
-const C='ws-v21';
-const PRE=['./','index.html','manifest.json','icon-192.png','zxing.min.js','carton-worker.js','dense128.js','ocr.js'];
+const C='ws-v22';
+// scripts carry ?v= so a new page never runs with an old copy of a scanner file
+const PRE=['./','index.html','manifest.json','icon-192.png','zxing.min.js?v=22','carton-worker.js?v=22','dense128.js?v=22','ocr.js?v=22'];
 // OCR engine files are big (about 7 MB) and change rarely: their own cache, kept across app versions, filled on first use
 const OCRC='ocr-5.1.1';
 const LIBS=/^https:\/\/(www\.gstatic\.com\/firebasejs\/|fonts\.googleapis\.com\/|fonts\.gstatic\.com\/)/;
