@@ -138,7 +138,7 @@ var D128=(function(){
     var rr=[];runs.forEach(function(r){rr=rr.concat(split(r[0],r[1]))});
     var bar=null;rr.forEach(function(r){if(r[1]>B[1]&&r[0]<B[3]&&(!bar||r[1]-r[0]>bar[1]-bar[0]))bar=r});if(!bar)return [];
     var H0=bar[1]-bar[0],out=[];
-    rr.forEach(function(r){var h=r[1]-r[0];if(r===bar||h<0.12*H0||h>0.7*H0||h<8)return;var gap=r[0]>=bar[1]?r[0]-bar[1]:bar[0]-r[1];if(gap<0||gap>0.6*H0)return;
+    rr.forEach(function(r){var h=r[1]-r[0];if(r===bar||h<0.12*H0||h>0.7*H0||h<8||h>0.15*bw)return;var gap=r[0]>=bar[1]?r[0]-bar[1]:bar[0]-r[1];if(gap<0||gap>0.6*H0)return;
       var cols=[];for(var x=x1;x<x2;x++){var c=0;for(var y=r[0];y<r[1];y++)if(L[y*W+x]<th)c++;cols.push(c>0)}
       var cl=[],s0=-1,last=-1;for(var i=0;i<cols.length;i++)if(cols[i]){if(s0<0||i-last>1.2*h){if(s0>=0)cl.push([s0,last]);s0=i}last=i}if(s0>=0)cl.push([s0,last]);
       var mid=(B[0]+B[2])/2-x1,best=null;cl.forEach(function(c){var dd=c[1]<mid?mid-c[1]:c[0]>mid?c[0]-mid:0;if(!best||dd<best.dd)best={c:c,dd:dd}});if(!best)return;
@@ -149,11 +149,23 @@ var D128=(function(){
     return out}
   // text lines next to stripe blocks that no reader has covered (skip = boxes already read)
   // labels are the brightest thing in the photo: a line on dull cardboard is not a serial
+  // v24: labels on a carton photo are often a little tilted, so text sits on a slant just under the bars and the
+  // rows of the bars and the text run into each other. Find the tilt from how sharp the row profile gets, then
+  // look for the text line in a straightened copy of that area. A line carries its slope: [x1,y1,x2,y2,slope,cx].
+  function skew(L,W,H,x1,y1,x2,y2,th){var best=0,bv=-1,v0=0,cx=(x1+x2)/2;
+    for(var k=-10;k<=10;k++){var s=k*0.005,pr=new Float32Array(y2-y1);
+      for(var x=x1;x<x2;x+=2){var o=s*(x-cx);for(var y=y1;y<y2;y++){var yy=Math.round(y+o);if(yy>=0&&yy<H&&L[yy*W+x]<th)pr[y-y1]++}}
+      var v=0;for(var i=1;i<pr.length;i++){var d=pr[i]-pr[i-1];v+=d*d}if(!k)v0=v;if(v>bv){bv=v;best=s}}
+    return bv>1.15*v0?best:0}
   function lines(L,W,H,skip){skip=skip||[];var out=[],g=[];for(var i=0;i<L.length;i+=97)g.push(L[i]);g.sort(function(a,b){return a-b});var top=g[Math.floor(g.length*0.99)];
     stripes(L,W,H).forEach(function(B){
       if(skip.some(function(d){return B[0]<d[2]+20&&d[0]-20<B[2]&&B[1]<d[3]+20&&d[1]-20<B[3]}))return;
-      textLines(L,W,H,B).forEach(function(R){var v=[];for(var y=R[1];y<R[3];y+=2)for(var x=R[0];x<R[2];x+=2)v.push(L[y*W+x]);v.sort(function(a,b){return a-b});
-        if(v[Math.floor(v.length*0.9)]>=0.8*top)out.push(R)})});return out}
+      var bw=B[2]-B[0],bh=B[3]-B[1],x1=Math.max(0,Math.round(B[0]-0.1*bw)),x2=Math.min(W,Math.round(B[2]+0.1*bw)),y1=Math.max(0,B[1]-bh),y2=Math.min(H,B[3]+bh);
+      var v=[];for(var y=B[1];y<B[3];y++)for(var x=B[0];x<B[2];x+=3)v.push(L[y*W+x]);v.sort(function(a,b){return a-b});var th=(v[Math.floor(v.length*0.03)]+v[Math.floor(v.length*0.97)])/2;
+      var s=skew(L,W,H,B[0],B[1],B[2],B[3],th),sw=x2-x1,sh=y2-y1,cx=(x1+x2)/2,S=new Uint8ClampedArray(sw*sh);
+      for(var y=0;y<sh;y++)for(var x=0;x<sw;x++){var yy=Math.min(H-1,Math.max(0,Math.round(y1+y+s*(x1+x-cx))));S[y*sw+x]=L[yy*W+x1+x]}
+      textLines(S,sw,sh,[B[0]-x1,B[1]-y1,B[2]-x1,B[3]-y1]).forEach(function(R){var v=[];for(var y=R[1];y<R[3];y+=2)for(var x=R[0];x<R[2];x+=2)v.push(S[y*sw+x]);v.sort(function(a,b){return a-b});
+        if(v[Math.floor(v.length*0.9)]>=0.8*top)out.push([R[0]+x1,R[1]+y1,R[2]+x1,R[3]+y1,s,cx])})});return out}
   // turn the photo a quarter turn clockwise (labels photographed sideways)
   function rot90(L,W,H){var o=new Uint8ClampedArray(W*H);for(var y=0;y<H;y++){var r=y*W;for(var x=0;x<W;x++)o[x*H+(H-1-y)]=L[r+x]}return o}
   return {rot90:rot90,lines:lines,stripes:stripes,sharpen:sharpen,set:function(o){if('NX' in o)NX=o.NX;if('AMB' in o)AMB=o.AMB;if('PROM' in o)PROM=o.PROM;if('MERGE' in o)MERGE=o.MERGE;if('FAINT' in o)FAINT=o.FAINT;if('EDIT' in o)EDIT=o.EDIT},scan:scan,readProfile:readProfile,_:{minima:minima,bars:bars,decodeBars:decodeBars,text:text}};

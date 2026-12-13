@@ -159,7 +159,7 @@ button.danger{color:var(--bad);border-color:currentColor;background:transparent}
 </div>
 
 <div class="wrap" id="app" hidden>
-  <header class="top"><h1>סורק אחריות</h1><span class="topr"><small id="conn">מתחבר…</small><small style="opacity:.5">v23</small><button type="button" id="outBtn" class="mini">יציאה</button></span></header>
+  <header class="top"><h1>סורק אחריות</h1><span class="topr"><small id="conn">מתחבר…</small><small style="opacity:.5">v24</small><button type="button" id="outBtn" class="mini">יציאה</button></span></header>
 
   <section class="scan" aria-label="סריקה">
     <div class="bars" aria-hidden="true"></div>
@@ -565,7 +565,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-pick
 
 /* ---------- carton: many barcodes in one photo ---------- */
 
-const V='23';let cartonDiag=[];
+const V='24';let cartonDiag=[];
 let cartonWorker=null,cartonFound=0,cartonInfo='',cartonStopped=false,cartonImgs=0;
 function cartonKill(){if(cartonWorker){cartonWorker.terminate();cartonWorker=null}}
 function cartonEnd(){cartonStopped=true;cartonKill();try{window.OCR&&OCR.stop()}catch(err){}$('cartonOv').classList.remove('on');
