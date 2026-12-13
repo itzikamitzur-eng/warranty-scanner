@@ -1,9 +1,39 @@
-// Network-first: always fresh when online, falls back to cache offline.
-const C='ws-v17';
-self.addEventListener('install',e=>{self.skipWaiting();e.waitUntil(caches.open(C).then(c=>c.addAll(['./','index.html','manifest.json','icon-192.png'])))});
-self.addEventListener('activate',e=>e.waitUntil(self.clients.claim()));
+// Opens from the phone's copy at once, then checks for a newer version in the
+// background and tells the page when one is ready.
+const C='ws-v18';
+const PRE=['./','index.html','manifest.json','icon-192.png','zxing.min.js','carton-worker.js'];
+const LIBS=/^https:\/\/(www\.gstatic\.com\/firebasejs\/|fonts\.googleapis\.com\/|fonts\.gstatic\.com\/)/;
+self.addEventListener('install',e=>{self.skipWaiting();e.waitUntil(caches.open(C).then(c=>Promise.all(PRE.map(u=>c.add(new Request(u,{cache:'reload'})).catch(()=>{})))))});
+self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k.startsWith('ws-')&&k!==C).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
+function tell(){return self.clients.matchAll({type:'window'}).then(cs=>cs.forEach(c=>c.postMessage('ws-update')))}
+async function page(req){
+  const c=await caches.open(C);const hit=await c.match('index.html');
+  const net=fetch(req.url.split('#')[0],{cache:'no-cache',credentials:'same-origin'}).then(async r=>{
+    if(r.redirected)r=new Response(await r.blob(),{status:r.status,statusText:r.statusText,headers:r.headers});
+    if(r.ok&&(r.type==='basic'||r.type==='default')){const fresh=await r.clone().text();await c.put('index.html',r.clone());
+      if(hit){const old=await hit.clone().text();if(old!==fresh)await tell()}}
+    return r});
+  if(hit)return {res:hit,bg:net.catch(()=>{})};
+  return {res:net.catch(()=>c.match('index.html').then(x=>x||Response.error()))};
+}
+async function asset(req){
+  const c=await caches.open(C);const hit=await c.match(req);
+  const net=fetch(req).then(r=>{if(r.ok)c.put(req,r.clone());return r});
+  if(hit)return {res:hit,bg:net.catch(()=>{})};
+  return {res:net.catch(()=>Response.error())};
+}
+async function lib(req){
+  const c=await caches.open(C);const hit=await c.match(req);if(hit)return {res:hit};
+  const r=await fetch(req);if(r.ok)c.put(req,r.clone()).catch(()=>{});return {res:r};
+}
 self.addEventListener('fetch',e=>{
-  const u=new URL(e.request.url);
-  if(e.request.method!=='GET'||u.origin!==location.origin)return;
-  e.respondWith(fetch(e.request).then(r=>{const cp=r.clone();caches.open(C).then(c=>c.put(e.request,cp));return r}).catch(()=>caches.match(e.request)));
+  const req=e.request;if(req.method!=='GET')return;
+  const u=new URL(req.url);let job=null;
+  if(u.origin===location.origin){
+    const scope=new URL(self.registration.scope).pathname;
+    if(u.pathname===scope||u.pathname===scope+'index.html')job=page(req);
+    else if(req.mode!=='navigate')job=asset(req);
+  }else if(LIBS.test(req.url))job=lib(req);
+  if(!job)return;
+  e.respondWith(job.then(j=>{if(j.bg)e.waitUntil(j.bg);return j.res}));
 });

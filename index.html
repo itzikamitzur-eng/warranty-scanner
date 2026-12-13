@@ -11,7 +11,10 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="סורק אחריות">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@500;700;800&family=Heebo:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="preconnect" href="https://www.gstatic.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@500;700;800&family=Heebo:wght@400;500;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+<noscript><link href="https://fonts.googleapis.com/css2?family=Rubik:wght@500;700;800&family=Heebo:wght@400;500;700&display=swap" rel="stylesheet"></noscript>
 <style>
 /* VOICE: a working tool for a shop floor: direct, quick, readable at arm's length.
    IDEA: a product label sticker: yellow scan strip, black ink, a warranty stamp.
@@ -129,6 +132,7 @@ button.danger{color:var(--bad);border-color:currentColor;background:transparent}
 .ov{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;padding:16px;z-index:9}
 .ov.on{display:flex}
 .dlg{background:var(--card);border-radius:18px;padding:20px;max-width:380px;width:100%}
+.updbar{position:fixed;top:8px;left:50%;transform:translateX(-50%);z-index:11;background:var(--yel);color:#111;border:2px solid #111;border-radius:12px;padding:8px 14px;font:600 15px Heebo,sans-serif;box-shadow:0 4px 14px rgba(0,0,0,.25)}
 .toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-weight:500;opacity:0;transition:opacity .2s;pointer-events:none;z-index:10}
 .toast.on{opacity:1}
 .busy{opacity:.6;pointer-events:none}
@@ -155,7 +159,7 @@ button.danger{color:var(--bad);border-color:currentColor;background:transparent}
 </div>
 
 <div class="wrap" id="app" hidden>
-  <header class="top"><h1>סורק אחריות</h1><span class="topr"><small id="conn">מתחבר…</small><small style="opacity:.5">v17</small><button type="button" id="outBtn" class="mini">יציאה</button></span></header>
+  <header class="top"><h1>סורק אחריות</h1><span class="topr"><small id="conn">מתחבר…</small><small style="opacity:.5">v18</small><button type="button" id="outBtn" class="mini">יציאה</button></span></header>
 
   <section class="scan" aria-label="סריקה">
     <div class="bars" aria-hidden="true"></div>
@@ -218,6 +222,7 @@ button.danger{color:var(--bad);border-color:currentColor;background:transparent}
   <p class="scanmsg" id="scanMsg">מכוון את המצלמה…</p>
 </div>
 
+<script>try{if(localStorage.getItem('ws-in'))document.getElementById('app').hidden=false}catch(e){}</script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
@@ -285,7 +290,8 @@ function initApp(){
   auth.getRedirectResult().catch(e=>{$('lmsg').textContent=authMsg(e)});
   auth.onAuthStateChanged(u=>{
     unsubs.forEach(f=>f());unsubs=[];rows=[];reps=[];models=[];
-    if(!u){$('app').hidden=true;$('login').hidden=false;return}
+    if(!u){try{localStorage.removeItem('ws-in')}catch(e){}$('app').hidden=true;$('login').hidden=false;return}
+    try{localStorage.setItem('ws-in','1')}catch(e){}
     $('login').hidden=true;$('app').hidden=false;listen(u.uid);
   });
 }
@@ -916,7 +922,11 @@ $('list').addEventListener('click',e=>{const b=e.target.closest('.item');if(b)sh
 
 renderList();
 initApp();
-if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js').catch(()=>{});
+  navigator.serviceWorker.addEventListener('message',e=>{if(e.data!=='ws-update'||$('updBar'))return;
+    const b=document.createElement('button');b.type='button';b.id='updBar';b.className='updbar';b.textContent='🔄 יש גרסה חדשה – לחץ לרענון';
+    b.addEventListener('click',()=>location.reload());document.body.appendChild(b)});
+  navigator.serviceWorker.startMessages&&navigator.serviceWorker.startMessages()}
 }
 </script>
 </body>
