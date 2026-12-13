@@ -1,5 +1,5 @@
 /* carton scanner: finds many barcodes in one photo. Runs as a Web Worker, or in the page as a fallback. */
-const CW_VER='22';
+const CW_VER='23';
 if(typeof importScripts==='function'&&typeof window==='undefined'){const q=self.location.search||'';importScripts('zxing.min.js'+q,'dense128.js'+q)}
 function findBoxes(L,W,H,vertical,target){
   const s=Math.max(1,Math.round(Math.max(W,H)/(target||1000))),w=Math.floor(W/s),h=Math.floor(H/s),g=new Float32Array(w*h);

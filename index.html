@@ -159,7 +159,7 @@ button.danger{color:var(--bad);border-color:currentColor;background:transparent}
 </div>
 
 <div class="wrap" id="app" hidden>
-  <header class="top"><h1>סורק אחריות</h1><span class="topr"><small id="conn">מתחבר…</small><small style="opacity:.5">v22</small><button type="button" id="outBtn" class="mini">יציאה</button></span></header>
+  <header class="top"><h1>סורק אחריות</h1><span class="topr"><small id="conn">מתחבר…</small><small style="opacity:.5">v23</small><button type="button" id="outBtn" class="mini">יציאה</button></span></header>
 
   <section class="scan" aria-label="סריקה">
     <div class="bars" aria-hidden="true"></div>
@@ -565,7 +565,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-pick
 
 /* ---------- carton: many barcodes in one photo ---------- */
 
-const V='22';let cartonDiag=[];
+const V='23';let cartonDiag=[];
 let cartonWorker=null,cartonFound=0,cartonInfo='',cartonStopped=false,cartonImgs=0;
 function cartonKill(){if(cartonWorker){cartonWorker.terminate();cartonWorker=null}}
 function cartonEnd(){cartonStopped=true;cartonKill();try{window.OCR&&OCR.stop()}catch(err){}$('cartonOv').classList.remove('on');
@@ -604,7 +604,7 @@ function processCarton(img,iw,ih,idx=1,total=1){return new Promise(async done=>{
   const t0=Date.now(),dg=[],diag=s=>{dg.push(s);cartonDiag[idx-1]=(total>1?'תמונה '+idx+': ':'')+dg.join(' · ');$('cartonDiag').textContent=cartonDiag.filter(Boolean).join(' | ')};
   if(idx===1)cartonDiag=[];
   const mine=[],skip=[],bdBox=(r,ox,oy)=>{const b=r.boundingBox;if(b)skip.push([b.x+ox,b.y+oy,b.x+ox+b.width,b.y+oy+b.height])};let lines=[],rot=0;
-  const add=(c,ocr)=>{if(cartonStopped||!batch)return;if(mine.indexOf(c)<0)mine.push(c);if(addBatch(c,true,ocr)){cartonFound++;$('cartonCnt').textContent=cartonFound;try{navigator.vibrate&&navigator.vibrate(30)}catch(err){}}};
+  const add=(c,ocr)=>{if(cartonStopped||!batch)return;if(mine.indexOf(c)>=0)return;mine.push(c);if(addBatch(c,true,ocr)){cartonFound++;$('cartonCnt').textContent=cartonFound;try{navigator.vibrate&&navigator.vibrate(30)}catch(err){}}};
   let finished=false;
   const fin=async(info)=>{if(finished)return;finished=true;cartonKill();if(info)cartonInfo=info;
     diag('ברקודים: '+mine.length);if(lines.length)diag('שורות מספר: '+lines.length+(rot?' (התמונה עקומה ב-90°)':''));
@@ -696,7 +696,7 @@ async function closeScanner(){
 }
 function onScan(text){
   const c=String(text).trim();const now=Date.now();
-  if(!c||(c===lastCode&&now-lastAt<2500))return;lastCode=c;lastAt=now;beep();
+  if(!c)return;if(c===lastCode&&now-lastAt<2500){lastAt=now;return}lastCode=c;lastAt=now;beep();
   if(scanTarget){const t=scanTarget;closeScanner();t.value=c;t.dispatchEvent(new Event('input',{bubbles:true}));return}
   if(batch){addBatch(c);$('scanCount').textContent='📦 '+batch.codes.length+' ברקודים';$('scanMsg').textContent='נוסף: '+c}
   else{closeScanner();$('scanHint').textContent='נסרק: '+c;showCode(c)}
@@ -733,12 +733,13 @@ function endBatch(){
   $('result').hidden=true;
 }
 function addBatch(raw,quiet,ocr){
+  // v23: the same number may go in more than once (he asked for it); the list marks repeats
   const list=String(raw).split(/[\s,;]+/).map(s=>s.trim()).filter(Boolean);let added=0,dup=0;
-  for(const c of list){if(batch.codes.some(x=>x.code===c)){dup++;continue}
+  for(const c of list){if(batch.codes.some(x=>x.code===c))dup++;
     const prev=rows.find(r=>String(r.code)===c);batch.codes.push({code:c,product:prev?prev.product||'':'',sold:!!prev,ocr:!!ocr});added++}
   renderBatchList();
   if(quiet)return added;
-  if(added)toast('נוסף ✓ סה״כ '+batch.codes.length);else if(dup)toast('הברקוד כבר ברשימה');
+  toast((dup?'נוסף שוב ✓ (כבר היה ברשימה) ':'נוסף ✓ ')+'סה״כ '+batch.codes.length);
   return added;
 }
 function renderBatch(){
@@ -784,7 +785,7 @@ function renderBatch(){
 }
 function renderBatchList(){
   if(!batch||!$('bList'))return;const b=batch;$('bCnt').textContent=b.codes.length;
-  $('bList').innerHTML=b.codes.length?b.codes.map((c,i)=>'<div class="bitem"><span class="code">'+esc(c.code)+'</span><input data-i="'+i+'" placeholder="מוצר (ברירת מחדל)" value="'+esc(c.product)+'" aria-label="שם מוצר"><button type="button" class="danger" data-rm="'+i+'" aria-label="הסר">✕</button></div>'+(c.sold?'<div class="note" style="margin:0 0 6px">⚠️ הברקוד הזה כבר רשום כנמכר</div>':'')+(c.ocr?'<div class="note" style="margin:0 0 6px">🔤 נקרא מהמספר המודפס, כי הפסים מטושטשים. כדאי לוודא שהוא זהה למדבקה</div>':'')).join('')
+  $('bList').innerHTML=b.codes.length?b.codes.map((c,i)=>'<div class="bitem"><span class="code">'+esc(c.code)+'</span><input data-i="'+i+'" placeholder="מוצר (ברירת מחדל)" value="'+esc(c.product)+'" aria-label="שם מוצר"><button type="button" class="danger" data-rm="'+i+'" aria-label="הסר">✕</button></div>'+(c.sold?'<div class="note" style="margin:0 0 6px">⚠️ הברקוד הזה כבר רשום כנמכר</div>':'')+(b.codes.filter(x=>x.code===c.code).length>1?'<div class="note" style="margin:0 0 6px">🔁 המספר הזה מופיע ברשימה '+b.codes.filter(x=>x.code===c.code).length+' פעמים</div>':'')+(c.ocr?'<div class="note" style="margin:0 0 6px">🔤 נקרא מהמספר המודפס, כי הפסים מטושטשים. כדאי לוודא שהוא זהה למדבקה</div>':'')).join('')
     :'<p class="empty" style="padding:12px">סרוק את הברקוד הראשון – הוא יופיע כאן.</p>';
   if(cartonDiag.length)$('bList').insertAdjacentHTML('beforeend','<p style="font-size:12px;opacity:.7;margin:8px 0 0;word-break:break-word">סריקה אחרונה מהגלריה: '+esc(cartonDiag.filter(Boolean).join(' | '))+'</p>');
 }
