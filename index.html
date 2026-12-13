@@ -159,7 +159,7 @@ button.danger{color:var(--bad);border-color:currentColor;background:transparent}
 </div>
 
 <div class="wrap" id="app" hidden>
-  <header class="top"><h1>סורק אחריות</h1><span class="topr"><small id="conn">מתחבר…</small><small style="opacity:.5">v18</small><button type="button" id="outBtn" class="mini">יציאה</button></span></header>
+  <header class="top"><h1>סורק אחריות</h1><span class="topr"><small id="conn">מתחבר…</small><small style="opacity:.5">v19</small><button type="button" id="outBtn" class="mini">יציאה</button></span></header>
 
   <section class="scan" aria-label="סריקה">
     <div class="bars" aria-hidden="true"></div>
@@ -826,7 +826,9 @@ function showForm(rec){
     const rec2={code:current,product:f.product.value.trim(),customer:f.customer.value.trim(),phone:f.phone.value.trim(),saleDate:f.saleDate.value,months:Number(f.months.value)||0,notes:f.notes.value.trim()};
     rec2.end=addMonths(rec2.saleDate,rec2.months);rec2.created=(editing&&editing.created)||Date.now();
     const sb=f.querySelector('[type=submit]');sb.classList.add('busy');
-    try{await save(rec2,editing&&editing.id);toast(wa(rec2.phone)?'נשמר ✓ – אפשר לשלוח אחריות בווטסאפ':'נשמר ✓');editing=null;showCode(current)}catch(err){sb.classList.remove('busy')}
+    const old=editing;
+    try{await save(rec2,editing&&editing.id);toast(wa(rec2.phone)?'נשמר ✓ – אפשר לשלוח אחריות בווטסאפ':'נשמר ✓');editing=null;showCode(current)}catch(err){sb.classList.remove('busy');return}
+    if(old&&(Number(old.months)!==rec2.months||old.saleDate!==rec2.saleDate))offerSiblings(old,rec2);
   });
   f.product.focus();
 }
@@ -887,6 +889,15 @@ function showRepForm(rep,preset){
 
 /* ---------- confirm dialog ---------- */
 let onYes=null;
+/* the other sales saved together with this one (same customer, date and warranty, saved within the same hour) */
+function siblingsOf(r){const c0=Number(r.created)||0;return rows.filter(x=>x.id!==r.id&&(x.customer||'')===(r.customer||'')&&x.saleDate===r.saleDate&&Number(x.months)===Number(r.months)&&Math.abs((Number(x.created)||0)-c0)<3600000)}
+function offerSiblings(old,rec2){const sib=siblingsOf(old);if(!sib.length)return;
+  const what=[];if(Number(old.months)!==rec2.months)what.push('אחריות של '+rec2.months+' חודשים');if(old.saleDate!==rec2.saleDate)what.push('תאריך מכירה '+heb(rec2.saleDate));
+  setTimeout(()=>ask('נשמרו יחד עם המכירה הזאת עוד '+sib.length+' ברקודים'+(old.customer?' של '+old.customer:'')+' מאותו תאריך. לתת גם להם '+what.join(' ו')+'?',async()=>{
+    let n=0;for(let i=0;i<sib.length;i+=400){const b=fs.batch();for(const x of sib.slice(i,i+400)){const sd=rec2.saleDate,m=rec2.months;b.set(col.doc(x.id),Object.assign({},stripId(x),{saleDate:sd,months:m,end:addMonths(sd,m)}));n++}
+      try{await Promise.race([b.commit(),new Promise(r=>setTimeout(r,4000))])}catch(err){toast('העדכון נכשל – נסה שוב');return}}
+    toast('עודכנו עוד '+n+' ברקודים ✓')},'עדכן את כולם'),350)}
+function stripId(x){const o=Object.assign({},x);delete o.id;return o}
 function ask(t,fn,label){$('dlgText').textContent=t;$('dlgYes').textContent=label||'מחק';onYes=fn;$('ov').classList.add('on');$('dlgNo').focus()}
 $('dlgNo').addEventListener('click',()=>$('ov').classList.remove('on'));
 $('dlgYes').addEventListener('click',()=>{$('ov').classList.remove('on');onYes&&onYes()});
