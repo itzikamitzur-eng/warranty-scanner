@@ -61,7 +61,7 @@ function decodeSynth(L,W,H,x1,y1,x2,y2,rot,fx){
     for(let i=0;i<n;i++){for(let j=j1;j<j2;j++)col[j-j1]=at(i,j);col.sort((u,v)=>u-v);p[i]=col[col.length>>1]}
     let r=c128Synth(p);if(r)return r;r=c128Synth(p.slice().reverse());if(r)return r}
   return null}
-function cartonScan(L,W,H,onCode,onProgress){
+function cartonScan(L,W,H,onCode,onProgress,onLines,skip){
   const found=new Set(),jobs=[],seen=[];
   const iou=(a,b)=>{const x1=Math.max(a[0],b[0]),y1=Math.max(a[1],b[1]),x2=Math.min(a[2],b[2]),y2=Math.min(a[3],b[3]);const i=Math.max(0,x2-x1)*Math.max(0,y2-y1);return i/((a[2]-a[0])*(a[3]-a[1])+(b[2]-b[0])*(b[3]-b[1])-i)};
   const add=(b,v)=>{if(seen.some(o=>o[1]===v&&iou(o[0],b)>0.8))return;seen.push([b,v]);jobs.push([b,v])};
@@ -71,7 +71,7 @@ function cartonScan(L,W,H,onCode,onProgress){
       const ov=Math.min(A[3],B[3])-Math.max(A[2],B[2]),gap=B[0]-A[1];if(gap>=0&&gap<(A[1]-A[0]+B[1]-B[0])*0.15&&ov>0.6*Math.min(A[3]-A[2],B[3]-B[2]))add([Math.min(a[0],b[0]),Math.min(a[1],b[1]),Math.max(a[2],b[2]),Math.max(a[3],b[3])],v)}}
   const hit=c=>{if(c&&!found.has(c)){found.add(c);onCode(c)}return !!c};
   // labels with faint thin bars (thermal printers): read along scanlines first
-  const dBoxes=[],dCodes=[];
+  const dBoxes=[],dCodes=[],zBoxes=[];
   if(typeof D128!=='undefined'){try{const got=c=>{dCodes.push(c);hit(c)};D128.scan(L,W,H,got,{boxes:dBoxes});if(!dCodes.length)D128.scan(L,W,H,got,{vertical:true,horizontal:false,boxes:dBoxes})}catch(e){}}
   onProgress(0.15);
   // a region already read by the line reader is not decoded again; another read of nearly the same text there is a misread
@@ -80,12 +80,14 @@ function cartonScan(L,W,H,onCode,onProgress){
   const touches=b=>dBoxes.some(d=>b[0]<d[2]+20&&d[0]-20<b[2]&&b[1]<d[3]+20&&d[1]-20<b[3]);
   const hit0=hit,hitZ=c=>c&&!near(c)?hit0(c):false;
   jobs.forEach(([b,v],i)=>{
-    if(covered(b)){onProgress(0.15+0.85*(i+1)/jobs.length);return}
-    const hit=touches(b)?hitZ:hit0;let ok=false;for(const [fx,fy] of [[0.05,0.15],[0,0.1],[-0.02,0.1],[-0.04,0.1],[0.02,0.3],[-0.06,0.1],[0.1,0.2],[0.15,0.5]]){if(hit(decode1(L,W,H,b[0],b[1],b[2],b[3],v,fx,fy))){ok=true;break}}
-    if(!ok)for(const fx of [0.04])if(hit(decodeSynth(L,W,H,b[0],b[1],b[2],b[3],v,fx))){ok=true;break}
+    if(covered(b)){zBoxes.push(b);onProgress(0.15+0.85*(i+1)/jobs.length);return}
+    const hit=touches(b)?hitZ:hit0;let ok=false;for(const [fx,fy] of [[0.05,0.15],[0,0.1],[-0.02,0.1],[-0.04,0.1],[0.02,0.3],[-0.06,0.1],[0.1,0.2],[0.15,0.5]]){if(hit(decode1(L,W,H,b[0],b[1],b[2],b[3],v,fx,fy))){ok=true;zBoxes.push(b);break}}
+    if(!ok)for(const fx of [0.04])if(hit(decodeSynth(L,W,H,b[0],b[1],b[2],b[3],v,fx))){ok=true;zBoxes.push(b);break}
     // merged region (several labels stuck together): sweep thin strips across it
     const long=v?b[3]-b[1]:b[2]-b[0],short=v?b[2]-b[0]:b[3]-b[1];
-    if(short>long*0.35){const th=long*0.22,step=long*0.07;for(let o=0;o+th<=short+step;o+=step){const bb=v?[b[0]+o,b[1],b[0]+o+th,b[3]]:[b[0],b[1]+o,b[2],b[1]+o+th];hit(decode1(L,W,H,bb[0],bb[1],bb[2],bb[3],v,0.05,0))}}
+    if(short>long*0.35){const th=long*0.22,step=long*0.07;for(let o=0;o+th<=short+step;o+=step){const bb=v?[b[0]+o,b[1],b[0]+o+th,b[3]]:[b[0],b[1]+o,b[2],b[1]+o+th];if(hit(decode1(L,W,H,bb[0],bb[1],bb[2],bb[3],v,0.05,0)))zBoxes.push(bb)}}
     onProgress(0.15+0.85*(i+1)/jobs.length)});
+  // v21: printed serial lines next to bars that nothing could read: the page reads them with OCR
+  if(onLines&&typeof D128!=='undefined'&&D128.lines){try{const ls=D128.lines(L,W,H,dBoxes.concat(zBoxes,skip||[]));if(ls.length)onLines(ls)}catch(e){}}
   return jobs.length}
-if(typeof window==='undefined'){onmessage=e=>{const {L,W,H}=e.data;try{const n=cartonScan(L,W,H,c=>postMessage({code:c}),p=>postMessage({progress:p}));postMessage({done:true,regions:n})}catch(err){postMessage({done:true,error:String(err&&err.message||err)})}}}
+if(typeof window==='undefined'){onmessage=e=>{const {L,W,H,skip}=e.data;try{const n=cartonScan(L,W,H,c=>postMessage({code:c}),p=>postMessage({progress:p}),ls=>postMessage({lines:ls}),skip);postMessage({done:true,regions:n})}catch(err){postMessage({done:true,error:String(err&&err.message||err)})}}}

@@ -1,10 +1,12 @@
 // Opens from the phone's copy at once, then checks for a newer version in the
 // background and tells the page when one is ready.
-const C='ws-v20';
-const PRE=['./','index.html','manifest.json','icon-192.png','zxing.min.js','carton-worker.js','dense128.js'];
+const C='ws-v21';
+const PRE=['./','index.html','manifest.json','icon-192.png','zxing.min.js','carton-worker.js','dense128.js','ocr.js'];
+// OCR engine files are big (about 7 MB) and change rarely: their own cache, kept across app versions, filled on first use
+const OCRC='ocr-5.1.1';
 const LIBS=/^https:\/\/(www\.gstatic\.com\/firebasejs\/|fonts\.googleapis\.com\/|fonts\.gstatic\.com\/)/;
 self.addEventListener('install',e=>{self.skipWaiting();e.waitUntil(caches.open(C).then(c=>Promise.all(PRE.map(u=>c.add(new Request(u,{cache:'reload'})).catch(()=>{})))))});
-self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k.startsWith('ws-')&&k!==C).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
+self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>(k.startsWith('ws-')&&k!==C)||(k.startsWith('ocr-')&&k!==OCRC)).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
 function tell(){return self.clients.matchAll({type:'window'}).then(cs=>cs.forEach(c=>c.postMessage('ws-update')))}
 async function page(req){
   const c=await caches.open(C);const hit=await c.match('index.html');
@@ -26,12 +28,17 @@ async function lib(req){
   const c=await caches.open(C);const hit=await c.match(req);if(hit)return {res:hit};
   const r=await fetch(req);if(r.ok)c.put(req,r.clone()).catch(()=>{});return {res:r};
 }
+async function ocrFile(req){
+  const c=await caches.open(OCRC);const hit=await c.match(req);if(hit)return {res:hit};
+  const r=await fetch(req);if(r.ok&&r.status===200)c.put(req,r.clone()).catch(()=>{});return {res:r};
+}
 self.addEventListener('fetch',e=>{
   const req=e.request;if(req.method!=='GET')return;
   const u=new URL(req.url);let job=null;
   if(u.origin===location.origin){
     const scope=new URL(self.registration.scope).pathname;
     if(u.pathname===scope||u.pathname===scope+'index.html')job=page(req);
+    else if(u.pathname.startsWith(scope+'ocr/'))job=ocrFile(req);
     else if(req.mode!=='navigate')job=asset(req);
   }else if(LIBS.test(req.url))job=lib(req);
   if(!job)return;
