@@ -159,7 +159,7 @@ button.danger{color:var(--bad);border-color:currentColor;background:transparent}
 </div>
 
 <div class="wrap" id="app" hidden>
-  <header class="top"><h1>סורק אחריות</h1><span class="topr"><small id="conn">מתחבר…</small><small style="opacity:.5">v19</small><button type="button" id="outBtn" class="mini">יציאה</button></span></header>
+  <header class="top"><h1>סורק אחריות</h1><span class="topr"><small id="conn">מתחבר…</small><small style="opacity:.5">v20</small><button type="button" id="outBtn" class="mini">יציאה</button></span></header>
 
   <section class="scan" aria-label="סריקה">
     <div class="bars" aria-hidden="true"></div>
@@ -598,7 +598,7 @@ function processCarton(img,iw,ih,idx=1,total=1){return new Promise(async done=>{
     const tw=W/2,th=H/3;for(let ty=0;ty<3;ty++)for(let tx=0;tx<2;tx++){const t=document.createElement('canvas');t.width=tw;t.height=th;t.getContext('2d').drawImage(c,tx*tw,ty*th,tw,th,0,0,tw,th);for(const r of await d.detect(t))add(r.rawValue)}}catch(err){}}
   if(cartonStopped){fin();return}
   const dd=x.getImageData(0,0,W,H).data,L=new Uint8ClampedArray(W*H);for(let i=0;i<W*H;i++)L[i]=(dd[i*4]*299+dd[i*4+1]*587+dd[i*4+2]*114)/1000;
-  const inline=async()=>{try{await loadZx();if(!window.cartonScan)await new Promise((ok,no)=>{const sc=document.createElement('script');sc.src='carton-worker.js';sc.onload=ok;sc.onerror=no;document.head.appendChild(sc)});
+  const inline=async()=>{try{await loadZx();try{await Promise.race([loadD128(),new Promise(r=>setTimeout(r,5000))])}catch(err){}if(!window.cartonScan)await new Promise((ok,no)=>{const sc=document.createElement('script');sc.src='carton-worker.js';sc.onload=ok;sc.onerror=no;document.head.appendChild(sc)});
       await new Promise(r=>setTimeout(r,30));const n=window.cartonScan(L,W,H,add,bar);fin('אזורים: '+n)}catch(err){fin('שגיאה: '+(err&&err.message||err))}};
   let wk=null;try{wk=new Worker('carton-worker.js')}catch(err){wk=null}
   if(!wk){inline();return}
@@ -613,6 +613,7 @@ function processCarton(img,iw,ih,idx=1,total=1){return new Promise(async done=>{
 let stream=null,track=null,timer=null,detector=null,zx=null,lastCode='',lastAt=0,scanning=false,devs=[],devIdx=-1,zoomLv=1,scanTarget=null;
 const FMT=['code_128','code_39','code_93','ean_13','ean_8','upc_a','upc_e','itf','codabar','qr_code','data_matrix'];
 function beep(){try{const C=window.AudioContext||window.webkitAudioContext;beep.c=beep.c||new C();const o=beep.c.createOscillator(),g=beep.c.createGain();o.frequency.value=1650;g.gain.value=.15;o.connect(g);g.connect(beep.c.destination);o.start();o.stop(beep.c.currentTime+.12)}catch(e){}try{navigator.vibrate&&navigator.vibrate(80)}catch(e){}}
+function loadD128(){if(window.D128)return Promise.resolve();return loadD128.p=loadD128.p||new Promise((ok,no)=>{const s=document.createElement('script');s.src='dense128.js';s.onload=ok;s.onerror=()=>{loadD128.p=null;no()};document.head.appendChild(s)})}
 function loadZx(){if(window.ZXing)return Promise.resolve();return loadZx.p=loadZx.p||new Promise((ok,no)=>{const s=document.createElement('script');s.src='zxing.min.js';s.onload=ok;s.onerror=()=>{loadZx.p=null;no()};document.head.appendChild(s)})}
 async function startCam(deviceId){
   if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}
@@ -638,6 +639,7 @@ async function openScanner(){
   try{await startCam()}catch(e){$('scanMsg').textContent=(e&&e.name==='NotAllowedError')?'אין הרשאת מצלמה. אשר מצלמה לאתר בהגדרות הדפדפן ונסה שוב.':'לא הצלחתי לפתוח מצלמה ('+(e&&e.name||'')+')';return}
   detector=null;
   if('BarcodeDetector' in window){try{const sup=await BarcodeDetector.getSupportedFormats();const f=FMT.filter(x=>sup.includes(x));if(f.length)detector=new BarcodeDetector({formats:f})}catch(e){detector=null}}
+  loadD128().catch(()=>{});
   try{await loadZx();const h=new Map();h.set(ZXing.DecodeHintType.TRY_HARDER,true);zx=new ZXing.MultiFormatReader();zx.setHints(h)}catch(e){zx=null;if(!detector){$('scanMsg').textContent='בעיית אינטרנט – לא נטען רכיב הזיהוי';return}}
   scanning=true;$('scanMsg').textContent=batch?'סרוק ברקוד אחרי ברקוד, או לחץ 📸 לצילום כל הקרטון בבת אחת':'שים את הברקוד בתוך המסגרת הצהובה';
   tick();
@@ -656,6 +658,8 @@ async function tick(){
         const d=cx.getImageData(0,0,cv.width,cv.height).data,n=cv.width*cv.height,L=new Uint8ClampedArray(n);
         for(let i=0;i<n;i++)L[i]=(d[i*4]*299+d[i*4+1]*587+d[i*4+2]*114)/1000;
         try{const r=zx.decode(new ZXing.BinaryBitmap(new ZXing.HybridBinarizer(new ZXing.RGBLuminanceSource(L,cv.width,cv.height))));if(r)code=r.getText()}catch(e){}
+        // thin faint bars (thermal labels): read along lines when the others find nothing
+        if(!code&&window.D128&&tick.n%4===0){try{D128.scan(L,cv.width,cv.height,c=>{if(!code)code=c},{step:4})}catch(e){}}
       }
     }
   }catch(e){}

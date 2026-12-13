@@ -1,7 +1,7 @@
 // Opens from the phone's copy at once, then checks for a newer version in the
 // background and tells the page when one is ready.
-const C='ws-v19';
-const PRE=['./','index.html','manifest.json','icon-192.png','zxing.min.js','carton-worker.js'];
+const C='ws-v20';
+const PRE=['./','index.html','manifest.json','icon-192.png','zxing.min.js','carton-worker.js','dense128.js'];
 const LIBS=/^https:\/\/(www\.gstatic\.com\/firebasejs\/|fonts\.googleapis\.com\/|fonts\.gstatic\.com\/)/;
 self.addEventListener('install',e=>{self.skipWaiting();e.waitUntil(caches.open(C).then(c=>Promise.all(PRE.map(u=>c.add(new Request(u,{cache:'reload'})).catch(()=>{})))))});
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k.startsWith('ws-')&&k!==C).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));

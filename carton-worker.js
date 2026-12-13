@@ -1,5 +1,5 @@
 /* carton scanner: finds many barcodes in one photo. Runs as a Web Worker, or in the page as a fallback. */
-if(typeof importScripts==='function'&&typeof window==='undefined'){importScripts('zxing.min.js')}
+if(typeof importScripts==='function'&&typeof window==='undefined'){importScripts('zxing.min.js','dense128.js')}
 function findBoxes(L,W,H,vertical,target){
   const s=Math.max(1,Math.round(Math.max(W,H)/(target||1000))),w=Math.floor(W/s),h=Math.floor(H/s),g=new Float32Array(w*h);
   for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x++){const X=x*s,Y=y*s,gx=Math.abs(L[Y*W+X+s]-L[Y*W+X-s]),gy=Math.abs(L[(Y+s)*W+X]-L[(Y-s)*W+X]);g[y*w+x]=Math.max(0,vertical?gy-gx:gx-gy)}
@@ -70,12 +70,22 @@ function cartonScan(L,W,H,onCode,onProgress){
     for(const a of bs)for(const b of bs){if(a===b)continue;const A=v?[a[1],a[3],a[0],a[2]]:[a[0],a[2],a[1],a[3]],B=v?[b[1],b[3],b[0],b[2]]:[b[0],b[2],b[1],b[3]];
       const ov=Math.min(A[3],B[3])-Math.max(A[2],B[2]),gap=B[0]-A[1];if(gap>=0&&gap<(A[1]-A[0]+B[1]-B[0])*0.15&&ov>0.6*Math.min(A[3]-A[2],B[3]-B[2]))add([Math.min(a[0],b[0]),Math.min(a[1],b[1]),Math.max(a[2],b[2]),Math.max(a[3],b[3])],v)}}
   const hit=c=>{if(c&&!found.has(c)){found.add(c);onCode(c)}return !!c};
+  // labels with faint thin bars (thermal printers): read along scanlines first
+  const dBoxes=[],dCodes=[];
+  if(typeof D128!=='undefined'){try{const got=c=>{dCodes.push(c);hit(c)};D128.scan(L,W,H,got,{boxes:dBoxes});if(!dCodes.length)D128.scan(L,W,H,got,{vertical:true,horizontal:false,boxes:dBoxes})}catch(e){}}
+  onProgress(0.15);
+  // a region already read by the line reader is not decoded again; another read of nearly the same text there is a misread
+  const covered=b=>{const A=(b[2]-b[0])*(b[3]-b[1]);if(A<=0)return false;let c=0;for(const d of dBoxes){const x1=Math.max(b[0],d[0]-20),y1=Math.max(b[1],d[1]-20),x2=Math.min(b[2],d[2]+20),y2=Math.min(b[3],d[3]+20);if(x2>x1&&y2>y1)c+=(x2-x1)*(y2-y1)}return c>0.5*A};
+  const near=c=>dCodes.some(d=>{if(d.length!==c.length)return false;let k=0;for(let i=0;i<c.length;i++)if(c[i]!==d[i])k++;return k>0&&k<=4});
+  const touches=b=>dBoxes.some(d=>b[0]<d[2]+20&&d[0]-20<b[2]&&b[1]<d[3]+20&&d[1]-20<b[3]);
+  const hit0=hit,hitZ=c=>c&&!near(c)?hit0(c):false;
   jobs.forEach(([b,v],i)=>{
-    let ok=false;for(const [fx,fy] of [[0.05,0.15],[0,0.1],[-0.02,0.1],[-0.04,0.1],[0.02,0.3],[-0.06,0.1],[0.1,0.2],[0.15,0.5]]){if(hit(decode1(L,W,H,b[0],b[1],b[2],b[3],v,fx,fy))){ok=true;break}}
+    if(covered(b)){onProgress(0.15+0.85*(i+1)/jobs.length);return}
+    const hit=touches(b)?hitZ:hit0;let ok=false;for(const [fx,fy] of [[0.05,0.15],[0,0.1],[-0.02,0.1],[-0.04,0.1],[0.02,0.3],[-0.06,0.1],[0.1,0.2],[0.15,0.5]]){if(hit(decode1(L,W,H,b[0],b[1],b[2],b[3],v,fx,fy))){ok=true;break}}
     if(!ok)for(const fx of [0.04])if(hit(decodeSynth(L,W,H,b[0],b[1],b[2],b[3],v,fx))){ok=true;break}
     // merged region (several labels stuck together): sweep thin strips across it
     const long=v?b[3]-b[1]:b[2]-b[0],short=v?b[2]-b[0]:b[3]-b[1];
     if(short>long*0.35){const th=long*0.22,step=long*0.07;for(let o=0;o+th<=short+step;o+=step){const bb=v?[b[0]+o,b[1],b[0]+o+th,b[3]]:[b[0],b[1]+o,b[2],b[1]+o+th];hit(decode1(L,W,H,bb[0],bb[1],bb[2],bb[3],v,0.05,0))}}
-    onProgress((i+1)/jobs.length)});
+    onProgress(0.15+0.85*(i+1)/jobs.length)});
   return jobs.length}
 if(typeof window==='undefined'){onmessage=e=>{const {L,W,H}=e.data;try{const n=cartonScan(L,W,H,c=>postMessage({code:c}),p=>postMessage({progress:p}));postMessage({done:true,regions:n})}catch(err){postMessage({done:true,error:String(err&&err.message||err)})}}}
